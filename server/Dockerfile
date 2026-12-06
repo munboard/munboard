@@ -103,8 +103,8 @@ COPY . .
 RUN RUSTFLAGS=${CODEGEN_OPTIONS} cargo build --release --no-default-features
 
 # Verify the Rust binary has no dynamic dependencies
-RUN readelf -d /opt/app/target/release/oxibooru_server | grep -q "NEEDED" \
-  && (echo "Binary has dynamic dependencies!" && readelf -d /opt/app/target/release/oxibooru_server | grep NEEDED && exit 1) \
+RUN readelf -d /opt/app/target/release/munboard_server | grep -q "NEEDED" \
+  && (echo "Binary has dynamic dependencies!" && readelf -d /opt/app/target/release/munboard_server | grep NEEDED && exit 1) \
   || echo "Binary is fully static"
 
 ################################# Run Phase ################################
@@ -127,7 +127,7 @@ COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certifi
 
 # Copy binaries with ownership
 COPY --from=ffmpeg_builder --chown=app:app /build/ffmpeg-${FFMPEG_VERSION}/ffmpeg /opt/app/ffmpeg
-COPY --from=builder --chown=app:app /opt/app/target/release/oxibooru_server /opt/app/server
+COPY --from=builder --chown=app:app /opt/app/target/release/munboard_server /opt/app/server
 
 # Run it!
 USER app
@@ -143,9 +143,9 @@ ARG BUILD_DATE
 ARG SOURCE_COMMIT
 LABEL maintainer="" \
   org.opencontainers.image.title="${DOCKER_REPO}" \
-  org.opencontainers.image.url="https://github.com/liamw1/oxibooru" \
-  org.opencontainers.image.documentation="https://github.com/liamw1/oxibooru/blob/${SOURCE_COMMIT}/docs/INSTALL.md" \
+  org.opencontainers.image.url="https://github.com/JonathanMaes/munboard" \
+  org.opencontainers.image.documentation="https://github.com/JonathanMaes/munboard/blob/${SOURCE_COMMIT}/docs/INSTALL.md" \
   org.opencontainers.image.created="${BUILD_DATE}" \
-  org.opencontainers.image.source="https://github.com/liamw1/oxibooru" \
+  org.opencontainers.image.source="https://github.com/JonathanMaes/munboard" \
   org.opencontainers.image.revision="${SOURCE_COMMIT}" \
   org.opencontainers.image.licenses="GPL-3.0"

@@ -1,9 +1,9 @@
 #!/bin/bash
 
 # =============================================================================
-# Szurubooru to Oxibooru Conversion Script
+# Szurubooru to Munboard Conversion Script
 # =============================================================================
-# This script automates the conversion process from Szurubooru to Oxibooru.
+# This script automates the conversion process from Szurubooru to Munboard.
 #
 # Known Limitations:
 # - Passwords cannot be migrated (must be reset manually)
@@ -97,8 +97,8 @@ confirm() {
 SZURU_DIR="${SZURU_DIR:-}"
 OXI_DIR="${OXI_DIR:-}"
 SZURU_SQL_CONTAINER="${SZURU_SQL_CONTAINER:-szuru-sql-1}"
-OXI_SQL_CONTAINER="${OXI_SQL_CONTAINER:-oxibooru-sql-1}"
-OXI_SERVER_CONTAINER="${OXI_SERVER_CONTAINER:-oxibooru-server-1}"
+OXI_SQL_CONTAINER="${OXI_SQL_CONTAINER:-munboard-sql-1}"
+OXI_SERVER_CONTAINER="${OXI_SERVER_CONTAINER:-munboard-server-1}"
 SINGLE_TRANSACTION="${SINGLE_TRANSACTION:-true}"
 MOVE_DATA="${MOVE_DATA:-false}"
 
@@ -139,25 +139,25 @@ usage() {
     cat << EOF
 Usage: $0 [OPTIONS]
 
-Converts a Szurubooru database to Oxibooru format.
+Converts a Szurubooru database to Munboard format.
 
 Required Options:
     --szuru-dir PATH                Path to Szurubooru source directory
-    --oxi-dir PATH                  Path to Oxibooru source directory
+    --oxi-dir PATH                  Path to Munboard source directory
 
 Optional Options:
     --szuru-container NAME          Szurubooru SQL container name (default: szuru-sql-1)
-    --oxi-sql-container NAME        Oxibooru SQL container name (default: oxibooru-sql-1)
-    --oxi-server-container NAME     Oxibooru server container name (default: oxibooru-server-1)
+    --oxi-sql-container NAME        Munboard SQL container name (default: munboard-sql-1)
+    --oxi-server-container NAME     Munboard server container name (default: munboard-server-1)
     --move-data                     Move the data directory instead of copying it (faster, but destructive)
     --no-single-transaction         Don't use single transaction for conversion (allows partial conversion)
     -h, --help                      Show this help message
 
 Database credentials (POSTGRES_USER, POSTGRES_DB, MOUNT_DATA) are automatically
-read from the .env files in the Szurubooru and Oxibooru directories.
+read from the .env files in the Szurubooru and Munboard directories.
 
 Example:
-    $0 --szuru-dir /path/to/szurubooru --oxi-dir /path/to/oxibooru
+    $0 --szuru-dir /path/to/szurubooru --oxi-dir /path/to/munboard
 
 EOF
     exit 1
@@ -198,7 +198,7 @@ done
 # Validation
 # -----------------------------------------------------------------------------
 
-print_header "Szurubooru to Oxibooru Conversion Script"
+print_header "Szurubooru to Munboard Conversion Script"
 
 # Check required parameters
 missing_params=()
@@ -218,7 +218,7 @@ if [[ ! -d "$SZURU_DIR" ]]; then
 fi
 
 if [[ ! -d "$OXI_DIR" ]]; then
-    print_error "Oxibooru directory does not exist: $OXI_DIR"
+    print_error "Munboard directory does not exist: $OXI_DIR"
     exit 1
 fi
 
@@ -259,10 +259,10 @@ if [[ -z "$SZURU_MOUNT_DATA" ]]; then
     exit 1
 fi
 
-# Read Oxibooru .env
+# Read Munboard .env
 OXI_ENV_FILE="$OXI_DIR/.env"
 if [[ ! -f "$OXI_ENV_FILE" ]]; then
-    print_error "Oxibooru .env file not found: $OXI_ENV_FILE"
+    print_error "Munboard .env file not found: $OXI_ENV_FILE"
     exit 1
 fi
 
@@ -290,16 +290,16 @@ fi
 
 print_info "Configuration:"
 echo "  Szurubooru directory:       $SZURU_DIR"
-echo "  Oxibooru directory:         $OXI_DIR"
+echo "  Munboard directory:         $OXI_DIR"
 echo "  Szurubooru POSTGRES_USER:   $SZURU_POSTGRES_USER"
 echo "  Szurubooru POSTGRES_DB      $SZURU_DB"
 echo "  Szurubooru MOUNT_DATA:      $SZURU_MOUNT_DATA"
-echo "  Oxibooru POSTGRES_USER:     $OXI_POSTGRES_USER"
-echo "  Oxibooru POSTGRES_DB:       $OXI_POSTGRES_DB"
-echo "  Oxibooru MOUNT_DATA:        $OXI_MOUNT_DATA"
+echo "  Munboard POSTGRES_USER:     $OXI_POSTGRES_USER"
+echo "  Munboard POSTGRES_DB:       $OXI_POSTGRES_DB"
+echo "  Munboard MOUNT_DATA:        $OXI_MOUNT_DATA"
 echo "  Szurubooru SQL container:   $SZURU_SQL_CONTAINER"
-echo "  Oxibooru SQL container:     $OXI_SQL_CONTAINER"
-echo "  Oxibooru server container:  $OXI_SERVER_CONTAINER"
+echo "  Munboard SQL container:     $OXI_SQL_CONTAINER"
+echo "  Munboard server container:  $OXI_SERVER_CONTAINER"
 echo "  Move data (not copy):       $MOVE_DATA"
 echo "  Single transaction:         $SINGLE_TRANSACTION"
 echo ""
@@ -316,18 +316,18 @@ if [[ ! -d "$SZURU_MOUNT_DATA" ]]; then
     exit 1
 fi
 
-# Verify Oxibooru data directory does NOT exist yet
+# Verify Munboard data directory does NOT exist yet
 if [[ -d "$OXI_MOUNT_DATA" ]]; then
-    print_error "Oxibooru data directory already exists: $OXI_MOUNT_DATA"
-    print_error "This script expects a fresh Oxibooru installation without existing data."
-    print_info "Please remove the data directory or use a fresh Oxibooru clone."
+    print_error "Munboard data directory already exists: $OXI_MOUNT_DATA"
+    print_error "This script expects a fresh Munboard installation without existing data."
+    print_info "Please remove the data directory or use a fresh Munboard clone."
     exit 1
 fi
 
 if [[ "$MOVE_DATA" == "true" ]]; then
-    print_step 1 "Moving Szurubooru data directory to Oxibooru..."
+    print_step 1 "Moving Szurubooru data directory to Munboard..."
 else
-    print_step 1 "Copying Szurubooru data directory to Oxibooru..."
+    print_step 1 "Copying Szurubooru data directory to Munboard..."
 fi
 print_info "Source: $SZURU_MOUNT_DATA"
 print_info "Destination: $OXI_MOUNT_DATA"
@@ -381,18 +381,18 @@ fi
 print_info "Database dump created: $SZURU_DIR/backup.sql ($(du -h backup.sql | cut -f1))"
 
 # -----------------------------------------------------------------------------
-# Step 3: Initialize Oxibooru and Restore Database
+# Step 3: Initialize Munboard and Restore Database
 # -----------------------------------------------------------------------------
 
-print_header "Step 3: Initializing Oxibooru and Restoring Database"
+print_header "Step 3: Initializing Munboard and Restoring Database"
 
 cd "$OXI_DIR"
 
-print_step 3 "Starting Oxibooru SQL container (this will create the database)..."
+print_step 3 "Starting Munboard SQL container (this will create the database)..."
 docker compose down
 docker compose up -d --wait sql
 
-print_step 3 "Starting Oxibooru server to apply migrations..."
+print_step 3 "Starting Munboard server to apply migrations..."
 docker compose up -d --wait server
 
 print_step 3 "Applying schema migrations..."
@@ -448,12 +448,12 @@ print_warning "renamed to {name}_name_modified_{tag_id}_{order}. Search for '*_n
 print_warning "in the tag/pool search bar to find affected items."
 
 # -----------------------------------------------------------------------------
-# Step 5: Start Oxibooru and Run Admin Tasks
+# Step 5: Start Munboard and Run Admin Tasks
 # -----------------------------------------------------------------------------
 
-print_header "Step 5: Starting Oxibooru and Running Admin Tasks"
+print_header "Step 5: Starting Munboard and Running Admin Tasks"
 
-print_step 5 "Starting all Oxibooru containers..."
+print_step 5 "Starting all Munboard containers..."
 docker compose up -d --wait
 
 # Create an expect-like script to interact with the admin CLI
@@ -510,15 +510,15 @@ fi
 
 print_header "Conversion Complete!"
 
-echo -e "${GREEN}The Szurubooru to Oxibooru conversion has been completed successfully!${NC}"
+echo -e "${GREEN}The Szurubooru to Munboard conversion has been completed successfully!${NC}"
 echo ""
 print_info "Summary of what was done:"
-echo "  ✓ Data directory copied from Szurubooru to Oxibooru"
+echo "  ✓ Data directory copied from Szurubooru to Munboard"
 echo "  ✓ Custom thumbnails relocated (if present)"
 echo "  ✓ Database dumped from Szurubooru"
-echo "  ✓ Oxibooru initialized with fresh database"
+echo "  ✓ Munboard initialized with fresh database"
 echo "  ✓ Szurubooru database restored and converted"
-echo "  ✓ Filenames updated to Oxibooru format"
+echo "  ✓ Filenames updated to Munboard format"
 echo "  ✓ Thumbnail sizes computed"
 echo "  ✓ Post checksums recomputed"
 echo "  ✓ Post signatures recomputed"
@@ -528,4 +528,4 @@ echo "  • Reset user passwords as needed"
 echo "  • Migrate config.yaml settings to config.toml manually"
 echo "  • Check for tags/pools renamed due to case conflicts (*_name_modified_*)"
 echo ""
-print_info "Your Oxibooru instance should now be accessible!"
+print_info "Your Munboard instance should now be accessible!"

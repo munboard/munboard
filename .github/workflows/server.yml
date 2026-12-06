@@ -51,9 +51,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      PGUSERNAME: oxi
+      PGUSERNAME: munboard
       PGPASSWORD: changeme
-      PGDATABASE: oxi
+      PGDATABASE: munboard
       PGHOST: localhost
     steps:
       - name: Checkout code

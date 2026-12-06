@@ -1,7 +1,7 @@
-<p>Munboard is a booru-style media board based on a modified form of the
-<a href="https://github.com/liamw1/oxibooru">oxibooru</a> engine.
-It is designed for spaceflight related media,
-and can host images, videos, and PDF documents.</p>
+<p>Munboard is a spaceflight-focused booru-style media board built on the
+<a href="https://github.com/liamw1/oxibooru">Oxibooru engine</a>, which itself is a Rust rewrite
+of <a href="https://github.com/rr-/szurubooru">Szurubooru</a>.
+It can host images, videos, and PDF documents.</p>
 
 <p class='section'><strong>Registration</strong></p>
 

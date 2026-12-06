@@ -1,6 +1,6 @@
 # Benchmarks
 
-These benchmarks are meant to give a rough idea of the relative speed differences between Szurubooru and Oxibooru for various operations. My methodology here is very crude (often just taking a few measurements) and there's a lot of external factors that could affect the results, so take them with a grain of salt.
+These inherited benchmarks compare Szurubooru with the Oxibooru engine that Munboard is built on. They were recorded before the Munboard fork and have not been rerun against Munboard. The methodology is very crude (often just taking a few measurements), and external factors could affect the results, so take them with a grain of salt.
 
 These benchmarks were performed on the same database consisting of about 125k images and 25k tags. Everything is containerized with Docker and all requests are made anonymously, so time to authenticate isn't included.
 
@@ -23,7 +23,7 @@ These benchmarks were performed on the same database consisting of about 125k im
     | szurubooru        |      1561 |
     | oxibooru          |         3 |
 
-    The difference in speed here looks impressive, but is entirely due to caching on Oxibooru's side. Szurubooru calculates the disk usage by iterating over the entire data directory, summing up the sizes of all the files it contains. This process is quite slow for directories with many files. This request is the main reason that Szurubooru is unresponsive for so long after a cold start. In my experience it can take 10 seconds or more to become usable, much longer than the time of a single info request. That's because the server actually makes _two_ info request on startup, and it seems like they interfere with each other in a way that makes them slower than if they were run sequentially.
+    The difference in speed here looks impressive, but is entirely due to caching on the Oxibooru side. Szurubooru calculates the disk usage by iterating over the entire data directory, summing up the sizes of all the files it contains. This process is quite slow for directories with many files. This request is the main reason that Szurubooru is unresponsive for so long after a cold start. In my experience it can take 10 seconds or more to become usable, much longer than the time of a single info request. That's because the server actually makes _two_ info request on startup, and it seems like they interfere with each other in a way that makes them slower than if they were run sequentially.
 
     Oxibooru avoids this by storing a running total of the disk usage inside the database, which can be retrieved almost instantly. This makes cold starts lightning fast.
 

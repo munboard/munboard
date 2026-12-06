@@ -1,14 +1,12 @@
-# Oxibooru
+# Munboard
 
-Oxibooru is an image board engine based on [Szurubooru](https://github.com/rr-/szurubooru). The backend has been entirely rewritten in Rust with a focus on performance 🚀.
-
-If you're interested in migrating a Szurubooru instance to an Oxibooru one, see the [conversion guide](docs/CONVERSION.md). 
+Munboard is a spaceflight-focused image board built on the [Oxibooru engine](https://github.com/liamw1/oxibooru), a Rust rewrite inspired by [Szurubooru](https://github.com/rr-/szurubooru). Munboard adds features for spaceflight and rocket-launch media 🚀.
 
 If you're interested in contributing, see the [development guide](docs/DEV.md).
 
 ## Features
 
-- Post content: images (JPG, PNG, BMP, GIF, WEBP) and videos (MP4, MOV, WEBM)
+- Post content: images (JPG, PNG, BMP, GIF, WEBP), videos (MP4, MOV, WEBM) and documents (PDF)
 - Post comments
 - Post descriptions
 - Post notes / annotations, including arbitrary polygons

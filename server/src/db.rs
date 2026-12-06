@@ -176,7 +176,7 @@ pub fn check_signature_version(conn: &mut PgConnection) -> QueryResult<()> {
         docker, you can do this by navigating to the source directory and
         executing the following command:
         
-           docker exec -it oxibooru-server-1 ./server --admin
+           docker compose exec -it server ./server --admin
             
         While in the admin CLI, simply run the {task} task on all posts.
         Once this task has started, this server instance will resume operations

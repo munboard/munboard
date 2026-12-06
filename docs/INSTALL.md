@@ -1,4 +1,4 @@
-# Install Oxibooru
+# Install Munboard
 
 ## Prerequisites
 
@@ -6,7 +6,7 @@ This guide assumes that you have Docker (version 19.03 or greater) and the Docke
 
 ## Installing
 
-1. **Download the `oxibooru` source**
+1. **Download the `munboard` source**
 
     To get started either clone the repository with
 
@@ -133,7 +133,7 @@ If you're already building yourself, consider setting `TARGET_CPU` to `native` i
 
 ## OpenGraph embeds
 
-Oxibooru serves an OpenGraph embed page for each post link (`/post/{id}`). Chat applications such as Discord and Telegram use these pages to render a rich preview when a post link is shared.
+Munboard serves an OpenGraph embed page for each post link (`/post/{id}`). Chat applications such as Discord and Telegram use these pages to render a rich preview when a post link is shared.
 
 To enable this feature, the deployment's nginx must proxy `^/post/[0-9]+/?$` to the backend route `/embed/post/{id}`. See `client/nginx.conf.docker` for an example.
 

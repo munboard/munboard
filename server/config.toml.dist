@@ -39,7 +39,7 @@ pool_category_regex = "^[^\\s%+#/]+$"
 # Directive for controlling log verbosity for different parts of the server
 # Valid log levels are trace, debug, info, warn, and error
 # For additional options, see https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html#directives
-log_filter = "oxibooru_server=info,tower_http=debug,axum=trace"
+log_filter = "munboard_server=info,tower_http=debug,axum=trace"
 
 # Enables/disables auto_explain in PostgreSQL
 # When enabled, causes SQL queries to be logged and explained automatically
@@ -81,7 +81,7 @@ hide_untagged = false
 
 [public_info]
 # Shown in the website title and on the front page
-name = "oxibooru"
+name = "munboard"
 
 default_user_rank = "regular"
 

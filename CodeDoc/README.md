@@ -1,8 +1,8 @@
-# Oxibooru Code Documentation
+# Munboard Code Documentation
 
 ## Project Summary
 
-Oxibooru is an image board engine. It has a Rust backend and a JavaScript frontend. It uses PostgreSQL as the database. The backend is a rewrite of Szurubooru. The system gives high performance for large media archives.
+Munboard is a spaceflight-focused image board with a Rust backend, JavaScript frontend, and PostgreSQL database. It is built on the [Oxibooru engine](https://github.com/liamw1/oxibooru), which itself is a Rust rewrite of [Szurubooru](https://github.com/rr-/szurubooru).
 
 ## Architecture Overview
 

@@ -80,7 +80,7 @@ If a warning is particularly oppressive or unhelpful, it can be disabled locally
 
 ## Adding a Migration
 
-Sometimes it is necessary to make modifications to the database schema. To accomplish this, you must add a *migration* to the `oxibooru/server/migrations/` directory. These migrations consist of a `up.sql` that makes the modification and a `down.sql` that reverts the modification.
+Sometimes it is necessary to make modifications to the database schema. To accomplish this, add a *migration* to `server/migrations/` in the Munboard repository. Each migration has an `up.sql` that makes the modification and a `down.sql` that reverts it.
 
 Diesel uses the `schema.rs` file to keep track of the current state of the database in order to make compile-time checks on constructed queries. However, this is not automatically updated when a migration is added. DO NOT update `schema.rs` manually. Instead, use the Diesel CLI to run the new migration and generate a new `schema.rs`.
 

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This file is the binary entry point of the Oxibooru server. It declares all modules, sets global compiler directives, configures the allocator, and runs the startup sequence.
+This file is the binary entry point of the Munboard server. It declares all modules, sets global compiler directives, configures the allocator, and runs the startup sequence.
 
 ## Module Declarations
 

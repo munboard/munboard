@@ -104,4 +104,4 @@ Excludes from Docker context:
 |--------|---------|---------|
 | `build` | `node build.js` | Production build |
 | `watch` | `node build.js --watch` | Development watch mode |
-| `build-container` | `docker build -t szurubooru/client:dev .` | Build Docker image |
+| `build-container` | `docker build -t munboard/client:dev .` | Build Docker image |

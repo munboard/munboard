@@ -126,7 +126,7 @@ GET /posts/?fields=id,tags
 ";
 
 const VERSIONING_DESCRIPTION: &str = r#"
-To prevent problems with concurrent resource modification, oxibooru
+To prevent problems with concurrent resource modification, munboard
 implements optimistic locks using resource versions. Each modifiable resource
 has its `version` returned to the client with `GET` requests. At the same time,
 each `PUT` and `DELETE` request sent by the client must present the same

@@ -649,7 +649,7 @@ mod test {
         assert_eq!(response.status_code(), StatusCode::OK);
         assert!(response.header("content-type").to_str().unwrap().starts_with("text/html"));
         let body = response.text();
-        assert!(body.contains("og:title\" content=\"Post #1 - oxibooru\""));
+        assert!(body.contains("og:title\" content=\"Post #1 - munboard\""));
         assert!(body.contains("property=\"og:type\" content=\"website\""));
         assert!(body.contains("property=\"og:image\""));
         assert!(body.contains("name=\"post-id\" content=\"1\""));
@@ -682,7 +682,7 @@ mod test {
         let response = server.get("/embed/post/5").await;
         assert_eq!(response.status_code(), StatusCode::OK);
         let body = response.text();
-        assert!(body.contains("og:title\" content=\"Post #5 - oxibooru\""));
+        assert!(body.contains("og:title\" content=\"Post #5 - munboard\""));
         assert!(body.contains("name=\"post-id\" content=\"5\""));
         assert!(!body.contains("og:image"));
         assert!(!body.contains("og:description"));
@@ -745,7 +745,7 @@ mod test {
         let body = response.text();
         assert!(body.contains("og:title\" content=\"1 upload\""));
         assert!(body.contains("og:description\" content=\"1000x2000 image by restricted_user\""));
-        assert!(!body.contains("Post #1 - oxibooru"));
+        assert!(!body.contains("Post #1 - munboard"));
         assert!(!body.contains("View this 1000x2000 image"));
     }
 
@@ -792,7 +792,7 @@ mod test {
         let response = server.get("/embed/post/5").await;
         assert_eq!(response.status_code(), StatusCode::OK);
         let body = response.text();
-        assert!(body.contains("og:title\" content=\"oxibooru | 5\""));
+        assert!(body.contains("og:title\" content=\"munboard | 5\""));
         assert!(body.contains("100 GiB"));
 
         let mut conn = get_connection().unwrap();

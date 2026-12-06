@@ -153,7 +153,7 @@ pub async fn run(state: AppState) -> std::io::Result<()> {
 
     let address = format!("0.0.0.0:{}", config::port());
     let listener = TcpListener::bind(address).await?;
-    info!("Oxibooru server running on {} threads", Handle::current().metrics().num_workers());
+    info!("Munboard server running on {} threads", Handle::current().metrics().num_workers());
     debug!("listening on {}", listener.local_addr()?);
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())

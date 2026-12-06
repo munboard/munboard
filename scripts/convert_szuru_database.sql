@@ -47,12 +47,12 @@ ALTER TABLE public."pool_name" DISABLE TRIGGER ALL;
 ALTER TABLE public."pool_post" DISABLE TRIGGER ALL;
 
 -- ================================== Users ================================== --
--- last_login_time is non-nullable in Oxibooru, so replace NULL values with CURRENT_TIMESTAMP
+-- last_login_time is non-nullable in Munboard, so replace NULL values with CURRENT_TIMESTAMP
 UPDATE public."user"
 SET "last_login_time" = CURRENT_TIMESTAMP
 WHERE "last_login_time" IS NULL;
 
--- Ranks in Oxibooru are represented by SMALLINT so we have to convert
+-- Ranks in Munboard are represented by SMALLINT so we have to convert
 UPDATE public."user"
 SET "rank" = CASE "rank"
     WHEN 'anonymous' THEN 0
@@ -65,7 +65,7 @@ END;
 ALTER TABLE public."user"
 ALTER COLUMN "rank" TYPE SMALLINT USING "rank"::SMALLINT;
 
--- Avatar styles in Oxibooru are represented by SMALLINT so we have to convert
+-- Avatar styles in Munboard are represented by SMALLINT so we have to convert
 UPDATE public."user"
 SET "avatar_style" = CASE "avatar_style"
     WHEN 'gravatar' THEN 0
@@ -74,8 +74,8 @@ END;
 ALTER TABLE public."user"
 ALTER COLUMN "avatar_style" TYPE SMALLINT USING "avatar_style"::SMALLINT;
 
--- Insert into Oxibooru table
--- Password hash and salt won't be useful in Oxibooru, but there's nothing we can really do about that
+-- Insert into Munboard table
+-- Password hash and salt won't be useful in Munboard, but there's nothing we can really do about that
 INSERT INTO oxi."user" ("id", "name", "password_hash", "password_salt", "email", "rank", "avatar_style", "creation_time", "last_login_time", "last_edit_time") OVERRIDING SYSTEM VALUE
 SELECT "id", "name", "password_hash", "password_salt", "email", "rank", "avatar_style", "creation_time" AT TIME ZONE 'UTC', "last_login_time" AT TIME ZONE 'UTC', CURRENT_TIMESTAMP FROM public."user";
 
@@ -83,14 +83,14 @@ SELECT "id", "name", "password_hash", "password_salt", "email", "rank", "avatar_
 SELECT setval(pg_get_serial_sequence('oxi.user', 'id'), GREATEST((SELECT MAX("id") FROM oxi."user"), 1));
 
 -- ============================= Tag Categories ============================== --
--- First, set category_id of tags in default category to 0 (the id of the default category in Oxibooru)
+-- First, set category_id of tags in default category to 0 (the id of the default category in Munboard)
 ALTER TABLE public."tag" DROP CONSTRAINT "tag_category_id_fkey";
 UPDATE public."tag"
 SET "category_id" = 0
 FROM public."tag_category"
 WHERE public."tag"."category_id" = public."tag_category"."id" AND public."tag_category"."default" = true;
 
--- Then, update Oxibooru default category with properties of Szurubooru default category
+-- Then, update Munboard default category with properties of Szurubooru default category
 UPDATE oxi."tag_category"
 SET "order" = public."tag_category"."order",
     "name" = public."tag_category"."name",
@@ -102,7 +102,7 @@ WHERE public."tag_category"."default" = true;
 DELETE FROM public."tag_category"
 WHERE "default" = true;
 
--- Insert into Oxibooru table
+-- Insert into Munboard table
 INSERT INTO oxi."tag_category" ("id", "order", "name", "color", "last_edit_time") OVERRIDING SYSTEM VALUE
 SELECT "id", "order", "name", "color", CURRENT_TIMESTAMP FROM public."tag_category";
 
@@ -117,17 +117,17 @@ WHERE NOT EXISTS (
     SELECT 1 FROM public."tag_category" WHERE "tag_category"."id" = "tag"."category_id"
 );
 
--- Descriptions are non-nullable in Oxibooru, so replace NULL values with empty description
+-- Descriptions are non-nullable in Munboard, so replace NULL values with empty description
 UPDATE public."tag"
 SET "description" = ''
 WHERE "description" IS NULL;
 
--- last_edit_time is non-nullable in Oxibooru, so replace NULL values with CURRENT_TIMESTAMP
+-- last_edit_time is non-nullable in Munboard, so replace NULL values with CURRENT_TIMESTAMP
 UPDATE public."tag"
 SET "last_edit_time" = CURRENT_TIMESTAMP
 WHERE "last_edit_time" IS NULL;
 
--- Insert into Oxibooru table
+-- Insert into Munboard table
 INSERT INTO oxi."tag" ("id", "category_id", "description", "creation_time", "last_edit_time") OVERRIDING SYSTEM VALUE
 SELECT "id", "category_id", "description", "creation_time" AT TIME ZONE 'UTC', "last_edit_time" AT TIME ZONE 'UTC' FROM public."tag";
 
@@ -163,7 +163,7 @@ UPDATE "ci_tag_name"
 SET "name" = CONCAT("name", '_name_modified_', "tag_id", '_', "order")
 WHERE "dup_count" > 1;
 
--- Insert into Oxibooru table
+-- Insert into Munboard table
 INSERT INTO oxi."tag_name" ("tag_id", "order", "name")
 SELECT "tag_id", "order" - 1, "name" FROM "ci_tag_name";
 
@@ -181,7 +181,7 @@ WHERE NOT EXISTS (
     SELECT 1 FROM public."tag" WHERE "tag"."id" = "tag_implication"."child_id"
 );
 
--- Insert into Oxibooru table
+-- Insert into Munboard table
 INSERT INTO oxi."tag_implication" ("parent_id", "child_id")
 SELECT "parent_id", "child_id" FROM public."tag_implication";
 
@@ -197,50 +197,50 @@ WHERE NOT EXISTS (
     SELECT 1 FROM public."tag" WHERE "tag"."id" = "tag_suggestion"."child_id"
 );
 
--- Insert into Oxibooru table
+-- Insert into Munboard table
 INSERT INTO oxi."tag_suggestion" ("parent_id", "child_id")
 SELECT "parent_id", "child_id" FROM public."tag_suggestion";
 
 -- ================================== Posts ================================== --
--- File sizes are non-nullable in Oxibooru, so replace NULL values with 0
+-- File sizes are non-nullable in Munboard, so replace NULL values with 0
 UPDATE public."post"
 SET "file_size" = 0
 WHERE "file_size" IS NULL;
 
--- Post widths are non-nullable in Oxibooru, so replace NULL values with 0
+-- Post widths are non-nullable in Munboard, so replace NULL values with 0
 UPDATE public."post"
 SET "image_width" = 0
 WHERE "image_width" IS NULL;
 
--- Post heights are non-nullable in Oxibooru, so replace NULL values with 0
+-- Post heights are non-nullable in Munboard, so replace NULL values with 0
 UPDATE public."post"
 SET "image_height" = 0
 WHERE "image_height" IS NULL;
 
--- Post checksums are UNIQUE BYTEA in Oxibooru, so we have to deduplicate and convert (they will be recalculated anyway)
+-- Post checksums are UNIQUE BYTEA in Munboard, so we have to deduplicate and convert (they will be recalculated anyway)
 UPDATE public."post"
 SET "checksum" = CONCAT(RANDOM(), "id");
 ALTER TABLE public."post"
 ALTER COLUMN "checksum" TYPE BYTEA USING "checksum"::BYTEA;
 
--- Post MD5 checksums are non-nullable BYTEA in Oxibooru, so replace NULL values with '' and convert
+-- Post MD5 checksums are non-nullable BYTEA in Munboard, so replace NULL values with '' and convert
 UPDATE public."post"
 SET "checksum_md5" = ''
 WHERE "checksum_md5" IS NULL;
 ALTER TABLE public."post"
 ALTER COLUMN "checksum_md5" TYPE BYTEA USING "checksum_md5"::BYTEA;
 
--- Post sources are non-nullable in Oxibooru, so replace NULL values with ''
+-- Post sources are non-nullable in Munboard, so replace NULL values with ''
 UPDATE public."post"
 SET "source" = ''
 WHERE "source" IS NULL;
 
--- last_edit_time is non-nullable in Oxibooru, so replace NULL values with CURRENT_TIMESTAMP
+-- last_edit_time is non-nullable in Munboard, so replace NULL values with CURRENT_TIMESTAMP
 UPDATE public."post"
 SET "last_edit_time" = CURRENT_TIMESTAMP
 WHERE "last_edit_time" IS NULL;
 
--- Safety ratings in Oxibooru are represented by SMALLINT so we have to convert
+-- Safety ratings in Munboard are represented by SMALLINT so we have to convert
 UPDATE public."post"
 SET "safety" = CASE "safety"
     WHEN 'safe' THEN 0
@@ -251,8 +251,8 @@ END;
 ALTER TABLE public."post"
 ALTER COLUMN "safety" TYPE SMALLINT USING "safety"::SMALLINT;
 
--- Post types in Oxibooru are represented by SMALLINT so we have to convert
--- Flash posts are not supported by Oxibooru and are deleted.
+-- Post types in Munboard are represented by SMALLINT so we have to convert
+-- Flash posts are not supported by Munboard and are deleted.
 DELETE FROM public."post" WHERE "type" = 'flash';
 UPDATE public."post"
 SET "type" = CASE
@@ -263,7 +263,7 @@ END;
 ALTER TABLE public."post"
 ALTER COLUMN "type" TYPE SMALLINT USING "type"::SMALLINT;
 
--- MIME types in Oxibooru are represented by SMALLINT so we have to convert
+-- MIME types in Munboard are represented by SMALLINT so we have to convert
 UPDATE public."post"
 SET "mime-type" = CASE
     WHEN "mime-type" = 'image/bmp' THEN 0
@@ -279,7 +279,7 @@ END;
 ALTER TABLE public."post"
 ALTER COLUMN "mime-type" TYPE SMALLINT USING "mime-type"::SMALLINT;
 
--- Post flags in Oxibooru are represented by SMALLINT so we have to convert
+-- Post flags in Munboard are represented by SMALLINT so we have to convert
 UPDATE public."post"
 SET "flags" = CASE
     WHEN "flags" = NULL THEN 0
@@ -292,7 +292,7 @@ END;
 ALTER TABLE public."post"
 ALTER COLUMN "flags" TYPE SMALLINT USING "flags"::SMALLINT;
 
--- Insert into Oxibooru table
+-- Insert into Munboard table
 INSERT INTO oxi."post" ("id", "user_id", "file_size", "width", "height", "safety", "type", "mime_type", "checksum", "checksum_md5", "flags", "source", "creation_time", "last_edit_time") OVERRIDING SYSTEM VALUE
 SELECT "id", "user_id", "file_size", "image_width", "image_height", "safety", "type", "mime-type", "checksum", "checksum_md5", "flags", "source", "creation_time" AT TIME ZONE 'UTC', "last_edit_time" AT TIME ZONE 'UTC' FROM public."post";
 
@@ -311,7 +311,7 @@ WHERE NOT EXISTS (
     SELECT 1 FROM public."post" WHERE "post"."id" = "post_relation"."child_id"
 );
 
--- Insert into Oxibooru table
+-- Insert into Munboard table
 INSERT INTO oxi."post_relation" ("parent_id", "child_id")
 SELECT "parent_id", "child_id" FROM public."post_relation";
 
@@ -327,7 +327,7 @@ WHERE NOT EXISTS (
     SELECT 1 FROM public."tag" WHERE "tag"."id" = "post_tag"."tag_id"
 );
 
--- Insert into Oxibooru table
+-- Insert into Munboard table
 INSERT INTO oxi."post_tag" ("post_id", "tag_id")
 SELECT "post_id", "tag_id" FROM public."post_tag";
 
@@ -343,7 +343,7 @@ WHERE NOT EXISTS (
     SELECT 1 FROM public."user" WHERE "user"."id" = "post_favorite"."user_id"
 );
 
--- Insert into Oxibooru table
+-- Insert into Munboard table
 INSERT INTO oxi."post_favorite" ("post_id", "user_id", "time")
 SELECT "post_id", "user_id", "time" AT TIME ZONE 'UTC' FROM public."post_favorite";
 
@@ -359,7 +359,7 @@ WHERE NOT EXISTS (
     SELECT 1 FROM public."user" WHERE "user"."id" = "post_feature"."user_id"
 );
 
--- Insert into Oxibooru table
+-- Insert into Munboard table
 INSERT INTO oxi."post_feature" ("id", "post_id", "user_id", "time") OVERRIDING SYSTEM VALUE
 SELECT "id", "post_id", "user_id", "time" AT TIME ZONE 'UTC' FROM public."post_feature";
 
@@ -406,13 +406,13 @@ WHERE NOT EXISTS (
     SELECT 1 FROM public."post" WHERE "post"."id" = "post_note"."post_id"
 );
 
--- Polygons are represented as REAL[][2] in Oxibooru, so we need to convert
+-- Polygons are represented as REAL[][2] in Munboard, so we need to convert
 ALTER TABLE public."post_note" ADD COLUMN "shape" REAL[][2];
 
 UPDATE public."post_note"
 SET "shape" = unpickle_to_array("polygon");
 
--- Insert into Oxibooru table
+-- Insert into Munboard table
 INSERT INTO oxi."post_note" ("id", "post_id", "polygon", "text") OVERRIDING SYSTEM VALUE
 SELECT "id", "post_id", "shape", "text" FROM public."post_note";
 
@@ -433,7 +433,7 @@ WHERE NOT EXISTS (
     SELECT 1 FROM public."user" WHERE "user"."id" = "post_score"."user_id"
 );
 
--- Insert into Oxibooru table
+-- Insert into Munboard table
 INSERT INTO oxi."post_score" ("post_id", "user_id", "score", "time")
 SELECT "post_id", "user_id", "score", "time" AT TIME ZONE 'UTC' FROM public."post_score";
 
@@ -449,17 +449,17 @@ WHERE NOT EXISTS (
     SELECT 1 FROM public."post" WHERE "post"."id" = "comment"."post_id"
 );
 
--- Comment text is non-nullable in Oxibooru, so replace NULL values with an empty string
+-- Comment text is non-nullable in Munboard, so replace NULL values with an empty string
 UPDATE public."comment"
 SET "text" = ''
 WHERE "text" IS NULL;
 
--- last_edit_time is non-nullable in Oxibooru, so replace NULL values with CURRENT_TIMESTAMP
+-- last_edit_time is non-nullable in Munboard, so replace NULL values with CURRENT_TIMESTAMP
 UPDATE public."comment"
 SET "last_edit_time" = CURRENT_TIMESTAMP
 WHERE "last_edit_time" IS NULL;
 
--- Insert into Oxibooru table
+-- Insert into Munboard table
 INSERT INTO oxi."comment" ("id", "user_id", "post_id", "text", "creation_time", "last_edit_time") OVERRIDING SYSTEM VALUE
 SELECT "id", "user_id", "post_id", "text", "creation_time" AT TIME ZONE 'UTC', "last_edit_time" AT TIME ZONE 'UTC' FROM public."comment";
 
@@ -478,19 +478,19 @@ WHERE NOT EXISTS (
     SELECT 1 FROM public."user" WHERE "user"."id" = "comment_score"."user_id"
 );
 
--- Insert into Oxibooru table
+-- Insert into Munboard table
 INSERT INTO oxi."comment_score" ("comment_id", "user_id", "score", "time")
 SELECT "comment_id", "user_id", "score", "time" AT TIME ZONE 'UTC' FROM public."comment_score";
 
 -- ============================= Pool Categories ============================= --
--- First, set category_id of pools in default category to 0 (the id of the default category in Oxibooru)
+-- First, set category_id of pools in default category to 0 (the id of the default category in Munboard)
 ALTER TABLE public."pool" DROP CONSTRAINT "pool_category_id_fkey";
 UPDATE public."pool"
 SET "category_id" = 0
 FROM public."pool_category"
 WHERE public."pool"."category_id" = public."pool_category"."id" AND public."pool_category"."default" = true;
 
--- Then, update Oxibooru default category with properties of Szurubooru default category
+-- Then, update Munboard default category with properties of Szurubooru default category
 UPDATE oxi."pool_category"
 SET "name" = public."pool_category"."name",
     "color" = public."pool_category"."color"
@@ -501,7 +501,7 @@ WHERE public."pool_category"."default" = true;
 DELETE FROM public."pool_category"
 WHERE "default" = true;
 
--- Insert into Oxibooru table
+-- Insert into Munboard table
 INSERT INTO oxi."pool_category" ("id", "name", "color", "last_edit_time") OVERRIDING SYSTEM VALUE
 SELECT "id", "name", "color", CURRENT_TIMESTAMP FROM public."pool_category";
 
@@ -516,17 +516,17 @@ WHERE NOT EXISTS (
     SELECT 1 FROM public."pool_category" WHERE "pool_category"."id" = "pool"."category_id"
 );
 
--- Descriptions are non-nullable in Oxibooru, so replace NULL values with empty description
+-- Descriptions are non-nullable in Munboard, so replace NULL values with empty description
 UPDATE public."pool"
 SET "description" = ''
 WHERE "description" IS NULL;
 
--- last_edit_time is non-nullable in Oxibooru, so replace NULL values with CURRENT_TIMESTAMP
+-- last_edit_time is non-nullable in Munboard, so replace NULL values with CURRENT_TIMESTAMP
 UPDATE public."pool"
 SET "last_edit_time" = CURRENT_TIMESTAMP
 WHERE "last_edit_time" IS NULL;
 
--- Insert into Oxibooru table
+-- Insert into Munboard table
 INSERT INTO oxi."pool" ("id", "category_id", "description", "creation_time", "last_edit_time") OVERRIDING SYSTEM VALUE
 SELECT "id", "category_id", "description", "creation_time" AT TIME ZONE 'UTC', "last_edit_time" AT TIME ZONE 'UTC' FROM public."pool";
 
@@ -562,7 +562,7 @@ UPDATE "ci_pool_name"
 SET "name" = CONCAT("name", '_name_modified_', "pool_id", '_', "order")
 WHERE "dup_count" > 1;
 
--- Insert into Oxibooru table
+-- Insert into Munboard table
 INSERT INTO oxi."pool_name" ("pool_id", "order", "name")
 SELECT "pool_id", "order" - 1, "name" FROM "ci_pool_name";
 
@@ -580,7 +580,7 @@ WHERE NOT EXISTS (
     SELECT 1 FROM public."post" WHERE "post"."id" = "pool_post"."post_id"
 );
 
--- Insert into Oxibooru table
+-- Insert into Munboard table
 INSERT INTO oxi."pool_post" ("pool_id", "post_id", "order")
 SELECT "pool_id", "post_id", "ord" FROM public."pool_post";
 
@@ -607,12 +607,12 @@ except Exception as e:
 return json.dumps(py_obj)
 $$;
 
--- The resource_pkey and resource_name columns have been combined in Oxibooru, so we do that here
+-- The resource_pkey and resource_name columns have been combined in Munboard, so we do that here
 UPDATE public."snapshot"
 SET "resource_name" = "resource_pkey"
 WHERE "resource_type" IN ('pool', 'post');
 
--- Snapshot operations in Oxibooru are represented by SMALLINT so we have to convert
+-- Snapshot operations in Munboard are represented by SMALLINT so we have to convert
 UPDATE public."snapshot"
 SET "operation" = CASE
     WHEN "operation" = 'created' THEN 0
@@ -623,7 +623,7 @@ END;
 ALTER TABLE public."snapshot"
 ALTER COLUMN "operation" TYPE SMALLINT USING "operation"::SMALLINT;
 
--- Resource types in Oxibooru are represented by SMALLINT so we have to convert
+-- Resource types in Munboard are represented by SMALLINT so we have to convert
 UPDATE public."snapshot"
 SET "resource_type" = CASE
     WHEN "resource_type" = 'pool' THEN 1
@@ -635,7 +635,7 @@ END;
 ALTER TABLE public."snapshot"
 ALTER COLUMN "resource_type" TYPE SMALLINT USING "resource_type"::SMALLINT;
 
--- Snapshot data is non-nullable JSONB in Oxibooru, so we need to convert
+-- Snapshot data is non-nullable JSONB in Munboard, so we need to convert
 ALTER TABLE public."snapshot" ADD COLUMN "json_data" JSONB;
 
 UPDATE public."snapshot"
@@ -646,7 +646,7 @@ UPDATE public."snapshot"
 SET "json_data" = '{}'::JSONB
 WHERE "json_data" IS NULL;
 
--- Insert into Oxibooru table
+-- Insert into Munboard table
 INSERT INTO oxi."snapshot" ("id", "user_id", "operation", "resource_type", "resource_id", "data", "creation_time") OVERRIDING SYSTEM VALUE
 SELECT "id", "user_id", "operation", "resource_type", "resource_name", "json_data", "creation_time" AT TIME ZONE 'UTC' FROM public."snapshot";
 

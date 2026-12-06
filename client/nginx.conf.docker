@@ -191,7 +191,7 @@ http {
         }
 
         location @badproxy {
-            return 502 "Failed to connect to oxibooru REST API";
+            return 502 "Failed to connect to munboard REST API";
             default_type text/plain;
         }
     }

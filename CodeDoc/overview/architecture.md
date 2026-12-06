@@ -1,8 +1,8 @@
-# Oxibooru Architecture
+# Munboard Architecture
 
 ## System Components
 
-Oxibooru has three primary components:
+Munboard has three primary components:
 
 | Component | Language | Container | Purpose |
 |-----------|----------|-----------|---------|
@@ -21,7 +21,7 @@ The application runs as three containers. The `docker-compose.yml` file defines 
 - Uses a multi-stage build: FFmpeg builder (custom static build with dav1d), cargo-chef planner, builder, and runtime.
 - The runtime image is Alpine with `poppler-utils` installed for PDF thumbnail rendering.
 - Includes a statically compiled FFmpeg binary for video processing.
-- The Rust binary (`oxibooru_server`) is fully static (musl target).
+- The Rust binary (`munboard_server`) is fully static (musl target).
 - Runs on internal port 6666.
 - Mounts `$MOUNT_DATA:/data` for media storage.
 - Mounts `./server/config.toml:/opt/app/config.toml:ro` for configuration.

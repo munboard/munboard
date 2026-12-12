@@ -23,7 +23,7 @@
         <% } else if (ctx.post.type === 'document') { %>
 
             <div class='post-document-viewer'>
-                <embed class='resize-listener' src='<%- ctx.post.contentUrl %>' type='application/pdf' width='100%' height='800px'/>
+                <iframe class='resize-listener' src='<%- ctx.post.contentUrl %>' title='PDF document'></iframe>
                 <p><a href='<%- ctx.post.contentUrl %>' target='_blank'>Open in new tab</a></p>
             </div>
 

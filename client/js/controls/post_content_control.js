@@ -16,13 +16,7 @@ class PostContentControl {
             fitMode = fitFunctionOverride;
         }
 
-        this._currentFitFunction =
-            {
-                "fit-both": this.fitBoth,
-                "fit-original": this.fitOriginal,
-                "fit-width": this.fitWidth,
-                "fit-height": this.fitHeight,
-            }[fitMode] || this.fitBoth;
+        this._currentFitFunction = this._getFitFunction(fitMode);
 
         this._install();
 
@@ -78,6 +72,11 @@ class PostContentControl {
         this._resize(this._post.canvasWidth, this._post.canvasHeight);
     }
 
+    fitDocument() {
+        this._currentFitFunction = this.fitDocument;
+        this._resize(this._viewportWidth, this._viewportHeight);
+    }
+
     get _viewportWidth() {
         return this._viewportSizeCalculator()[0];
     }
@@ -89,7 +88,22 @@ class PostContentControl {
     _evtPostContentChange(e) {
         this._post = e.detail.post;
         this._post.mutateContentUrl();
+        this._currentFitFunction = this._getFitFunction(settings.get().fitMode);
         this._reinstall();
+    }
+
+    _getFitFunction(fitMode) {
+        if (this._post.type === "document") {
+            return this.fitDocument;
+        }
+        return (
+            {
+                "fit-both": this.fitBoth,
+                "fit-original": this.fitOriginal,
+                "fit-width": this.fitWidth,
+                "fit-height": this.fitHeight,
+            }[fitMode] || this.fitBoth
+        );
     }
 
     _resize(width, height) {

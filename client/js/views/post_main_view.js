@@ -95,7 +95,7 @@ class PostMainView {
                 router.show(uri.formatClientLink("post", ctx.post.id, "edit"));
             }
         });
-        if (!ctx.editMode) {
+        if (!ctx.editMode && ctx.post.type !== "document") {
             keyboard.bind("f", () => {
                 const fitModes = [
                     "fit-original",
@@ -108,6 +108,8 @@ class PostMainView {
                 const nextMode = fitModes[(currentIndex + 1) % fitModes.length];
                 this.sidebarControl._hostNode.querySelector(`.${nextMode}`).click();
             });
+        } else {
+            keyboard.unbind("f");
         }
         keyboard.bind(["a", "left"], showPreviousImage);
         keyboard.bind(["d", "right"], showNextImage);

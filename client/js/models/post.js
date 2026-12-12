@@ -4,6 +4,7 @@ const api = require("../api.js");
 const uri = require("../util/uri.js");
 const tags = require("../tags.js");
 const events = require("../events.js");
+const settings = require("./settings.js");
 const TagList = require("./tag_list.js");
 const NoteList = require("./note_list.js");
 const CommentList = require("./comment_list.js");
@@ -223,9 +224,14 @@ class Post extends events.EventTarget {
         return ret;
     }
 
-    static reverseSearch(content) {
+    static reverseSearch(
+        content,
+        minSimilarity = settings.get().uploadSimilarityThreshold
+    ) {
         let apiPromise = api.post(
-            uri.formatApiLink("posts", "reverse-search"),
+            uri.formatApiLink("posts", "reverse-search", {
+                minSimilarity: String(minSimilarity),
+            }),
             {},
             { content: content }
         );

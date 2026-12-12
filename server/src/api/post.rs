@@ -462,6 +462,7 @@ async fn feature(
 async fn reverse_search_impl(
     ctx: Ctx,
     params: ResourceParams<Field>,
+    min_similarity: Option<u8>,
     body: ReverseSearchBody,
 ) -> ApiResult<Json<ReverseSearchResponse>> {
     ctx.verify_privilege(Action::PostReverseSearch)?;
@@ -476,6 +477,9 @@ async fn reverse_search_impl(
     let content_properties = content.compute_properties(&ctx).await?;
 
     let Ctx(ctx, connection_pool) = ctx;
+    let similarity_threshold = min_similarity
+        .map(|percentage| f64::from(percentage) / 100.0)
+        .unwrap_or(ctx.config.post_similarity_threshold);
     connection_pool
         .transaction(move |conn| {
             let _timer = crate::time::Timer::new("reverse search");
@@ -500,8 +504,8 @@ async fn reverse_search_impl(
                 .filter(|post_signature| Some(post_signature.post_id) != exact_post.as_ref().map(|post| post.id))
                 .filter_map(|post_signature| {
                     let distance = signature::distance(&content_signature_cache, &post_signature.signature);
-                    let distance_threshold = 1.0 - ctx.config.post_similarity_threshold;
-                    (distance < distance_threshold).then_some((post_signature.post_id, distance))
+                    let distance_threshold = 1.0 - similarity_threshold;
+                    (distance <= distance_threshold).then_some((post_signature.post_id, distance))
                 })
                 .collect();
             similar_signatures.sort_unstable_by(|(_, dist_a), (_, dist_b)| dist_a.total_cmp(dist_b));
@@ -533,6 +537,28 @@ struct ReverseSearchBody {
     content_url: Option<Url>,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReverseSearchParams {
+    #[serde(flatten)]
+    resource: ResourceParams<Field>,
+    #[serde(default, deserialize_with = "deserialize_min_similarity")]
+    min_similarity: Option<u8>,
+}
+
+fn deserialize_min_similarity<'de, D>(deserializer: D) -> Result<Option<u8>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = Option::<u8>::deserialize(deserializer)?;
+    match value {
+        Some(percentage) if percentage > 100 => {
+            Err(serde::de::Error::custom("minSimilarity must be between 0 and 100"))
+        }
+        _ => Ok(value),
+    }
+}
+
 /// A post with its visual similarity distance.
 #[derive(Serialize, ToSchema)]
 struct SimilarPost {
@@ -558,7 +584,10 @@ struct ReverseSearchResponse {
     post,
     path = "/posts/reverse-search",
     tag = POST_TAG,
-    params(ResourceParams),
+    params(
+        ResourceParams<Field>,
+        ("minSimilarity" = Option<u8>, Query, description = "Minimum similarity percentage for returned related posts", minimum = 0, maximum = 100, example = 55),
+    ),
     request_body(
         content(
             (ReverseSearchBody = "application/json"),
@@ -573,13 +602,15 @@ struct ReverseSearchResponse {
 )]
 async fn reverse_search(
     ctx: Ctx,
-    Query(params): Query<ResourceParams<Field>>,
+    Query(params): Query<ReverseSearchParams>,
     body: JsonOrMultipart<ReverseSearchBody>,
 ) -> ApiResult<Json<ReverseSearchResponse>> {
     ctx.verify_privilege(Action::PostReverseSearch)?;
 
     match body {
-        JsonOrMultipart::Json(payload) => reverse_search_impl(ctx, params, payload).await,
+        JsonOrMultipart::Json(payload) => {
+            reverse_search_impl(ctx, params.resource, params.min_similarity, payload).await
+        }
         JsonOrMultipart::Multipart(payload) => {
             let decoded_body = upload::extract(&ctx.config, payload, [PartName::Content]).await?;
             let reverse_search_body = if let [Some(content_token)] = decoded_body.files {
@@ -592,7 +623,13 @@ async fn reverse_search(
             } else {
                 return Err(ApiError::MissingFormData);
             };
-            reverse_search_impl(ctx, params, reverse_search_body).await
+            reverse_search_impl(
+                ctx,
+                params.resource,
+                params.min_similarity,
+                reverse_search_body,
+            )
+            .await
         }
     }
 }
@@ -1509,6 +1546,24 @@ mod test {
     async fn reverse_search() -> ApiResult<()> {
         simulate_upload("1_pixel.png", "upload_for_reverse_search.png")?;
         verify_response(&format!("POST /posts/reverse-search/?{FIELDS}"), "post/reverse_search").await
+    }
+
+    #[test]
+    fn reverse_search_min_similarity_is_validated() {
+        let valid = serde_json::from_value::<super::ReverseSearchParams>(serde_json::json!({
+            "minSimilarity": 100,
+            "fields": "",
+        }))
+        .expect("A 100 percent similarity threshold should be accepted");
+        assert_eq!(valid.min_similarity, Some(100));
+
+        assert!(
+            serde_json::from_value::<super::ReverseSearchParams>(serde_json::json!({
+                "minSimilarity": 101,
+                "fields": "",
+            }))
+            .is_err()
+        );
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 1)]

@@ -21,6 +21,7 @@ const defaultSettings = {
     darkTheme: true,
     postFlow: false,
     accentColor: "#BC3736",
+    uploadSimilarityThreshold: 55,
 };
 
 class Settings extends events.EventTarget {
@@ -36,6 +37,15 @@ class Settings extends events.EventTarget {
             Object.assign(ret, JSON.parse(localStorage.getItem("settings")));
         } catch (e) {
             // continue regardless of error
+        }
+        const uploadSimilarityThreshold = Number(ret.uploadSimilarityThreshold);
+        if (
+            !Number.isInteger(uploadSimilarityThreshold) ||
+            uploadSimilarityThreshold < 0 ||
+            uploadSimilarityThreshold > 100
+        ) {
+            ret.uploadSimilarityThreshold =
+                defaultSettings.uploadSimilarityThreshold;
         }
         return ret;
     }

@@ -12,15 +12,23 @@ $cancel-button-color = tomato
         text-align: left
 
         &.inactive input[type=submit],
-        &.inactive .skip-duplicates
-        &.inactive .always-upload-similar
-        &.inactive .pause-remain-on-error
+        &.inactive .skip-duplicates,
+        &.inactive .always-upload-similar,
+        &.inactive .pause-remain-on-error,
+        &.inactive .similarity-threshold,
         &.uploading input[type=submit],
         &.uploading .skip-duplicates,
-        &.uploading .always-upload-similar
-        &.uploading .pause-remain-on-error
+        &.uploading .always-upload-similar,
+        &.uploading .pause-remain-on-error,
+        &.uploading .similarity-threshold,
         &:not(.uploading) .cancel
             display: none
+
+        .control-strip
+            display: flex
+            flex-wrap: wrap
+            align-items: center
+            gap: 0.5em 0.9em
 
     .dropper-container
         margin: 0 auto
@@ -31,7 +39,7 @@ $cancel-button-color = tomato
                 font-size: 60%
 
     input[type=submit]
-        margin-top: 1em
+        margin-top: 5px
 
     .cancel
         margin-top: 1em
@@ -48,6 +56,35 @@ $cancel-button-color = tomato
 
     .pause-remain-on-error
         margin-left: 1em
+
+    .similarity-threshold
+        display: inline-flex
+        align-items: center
+        gap: 0.5em
+        margin: 0
+        padding: 0.25em 0.6em
+        border: 1px solid $line-color
+        border-radius: 0.25em
+        background: $active-tab-background-color
+        font-size: 90%
+        white-space: nowrap
+
+        &:focus-within
+            outline: 2px solid $main-color
+
+        .similarity-threshold-value
+            min-width: 2.67em
+            font-weight: bold
+            text-align: right
+
+        input[type=range]
+            width: 9em
+            margin: 0
+            padding: 0
+
+    .darktheme & .similarity-threshold
+        border-color: rgba(255, 255, 255, 0.12)
+        background: $active-tab-background-color-darktheme
 
     form>.messages
         margin-top: 1em

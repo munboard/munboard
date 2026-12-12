@@ -2,6 +2,7 @@
 
 const events = require("../events.js");
 const api = require("../api.js");
+const settings = require("../models/settings.js");
 const views = require("../util/views.js");
 const FileDropperControl = require("../controls/file_dropper_control.js");
 
@@ -158,7 +159,10 @@ class PostUploadView extends events.EventTarget {
         this._ctx = ctx;
         this._hostNode = document.getElementById("content-holder");
 
-        views.replaceContent(this._hostNode, template());
+        views.replaceContent(
+            this._hostNode,
+            template({ settings: settings.get() })
+        );
         views.syncScrollPosition();
 
         this._cancelButtonNode.disabled = true;
@@ -191,6 +195,11 @@ class PostUploadView extends events.EventTarget {
         this._formNode.addEventListener("submit", (e) =>
             this._evtFormSubmit(e)
         );
+        this._similarityThresholdNode.addEventListener("input", (e) => {
+            const value = Number(e.target.value);
+            this._similarityThresholdValueNode.textContent = `${value}%`;
+            settings.save({ uploadSimilarityThreshold: value }, true);
+        });
         this._formNode.classList.add("inactive");
     }
 
@@ -371,6 +380,9 @@ class PostUploadView extends events.EventTarget {
                     skipDuplicates: this._skipDuplicatesCheckboxNode.checked,
                     alwaysUploadSimilar:
                         this._alwaysUploadSimilarCheckboxNode.checked,
+                    uploadSimilarityThreshold: Number(
+                        this._similarityThresholdNode.value
+                    ),
                     pauseRemainOnError:
                         this._pauseRemainOnErrorCheckboxNode.checked,
                 },
@@ -446,6 +458,14 @@ class PostUploadView extends events.EventTarget {
         return this._hostNode.querySelector(
             "form [name=pause-remain-on-error]"
         );
+    }
+
+    get _similarityThresholdNode() {
+        return this._hostNode.querySelector("form [name=similarity-threshold]");
+    }
+
+    get _similarityThresholdValueNode() {
+        return this._hostNode.querySelector(".similarity-threshold-value");
     }
 
     get _submitButtonNode() {

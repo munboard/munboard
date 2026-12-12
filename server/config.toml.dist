@@ -29,8 +29,8 @@ append_tag_implications_on_post_edit = false
 # Enables OpenGraph embed pages for post links. Requires nginx to proxy /post/{id} to the backend (see INSTALL.md).
 enable_embeds = true
 
-# Threshold used for reverse search
-# Must be a number between 0 and 1
+# Default minimum similarity for reverse search when no request-specific
+# threshold is provided. Must be a number between 0 and 1.
 post_similarity_threshold = 0.55
 
 pool_name_regex     = "^\\S+$"

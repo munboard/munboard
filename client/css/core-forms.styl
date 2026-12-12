@@ -55,6 +55,55 @@ form.horizontal
 
 
 /*
+ * Sliders
+ */
+
+range-track(track-background)
+    height: 20px
+    border-radius: 10px
+    background: track-background
+
+range-thumb()
+    width: 15px
+    height: 15px
+    border: 0
+    border-radius: 50%
+    background: $main-color
+
+input[type=range]
+    -webkit-appearance: none
+    appearance: none
+    background: transparent
+    accent-color: $main-color
+    cursor: pointer
+
+    &:focus
+        outline: none
+
+    &::-webkit-slider-runnable-track
+        range-track($input-enabled-background-color)
+
+    &::-moz-range-track
+        range-track($input-enabled-background-color)
+
+    &::-webkit-slider-thumb
+        -webkit-appearance: none
+        margin: 2.5px
+        range-thumb()
+
+    &::-moz-range-thumb
+        range-thumb()
+
+.darktheme
+    input[type=range]::-webkit-slider-runnable-track
+        range-track(darken($input-enabled-background-color, 75%))
+
+    input[type=range]::-moz-range-track
+        range-track(darken($input-enabled-background-color, 75%))
+
+
+
+/*
  * Radio buttons and checkboxes
  */
 input[type=radio], input[type=checkbox]

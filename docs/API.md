@@ -867,7 +867,11 @@ data.
 ### Reverse image search
 - **Request**
 
-    `POST /posts/reverse-search`
+    `POST /posts/reverse-search?minSimilarity=<percentage>`
+
+    The optional `minSimilarity` query parameter sets the minimum match
+    percentage for returned related posts (0-100). If omitted, the server uses
+    `post_similarity_threshold` from its configuration.
 
 - **Files**
 
@@ -883,7 +887,8 @@ data.
 
 - **Description**
 
-    Retrieves posts that look like the input image.
+    Retrieves posts that look like the input image. The Munboard upload UI
+    remembers this threshold in the browser's local storage.
 
 ### Creating post
 - **Request**

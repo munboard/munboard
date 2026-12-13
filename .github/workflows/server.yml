@@ -26,9 +26,8 @@ jobs:
         run: sudo apt update && sudo apt install clang pkg-config libssl-dev libpq-dev libdav1d-dev libavcodec-dev libavformat-dev libavutil-dev libavfilter-dev libavdevice-dev
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@1.94.0
         with:
-          toolchain: 1.94.0
           components: clippy
 
       - name: Run Clippy
@@ -43,9 +42,8 @@ jobs:
           fetch-depth: 0
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@1.94.0
         with:
-          toolchain: 1.94.0
           components: rustfmt
 
       - name: Run rustfmt
@@ -99,9 +97,7 @@ jobs:
           createdb --host="$PGHOST" --owner="$PGUSERNAME" --username="postgres" $PGDATABASE
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: 1.94.0
+        uses: dtolnay/rust-toolchain@1.94.0
 
       - name: Run tests
         run: cargo test -- --nocapture

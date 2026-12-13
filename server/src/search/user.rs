@@ -59,15 +59,10 @@ impl<'a> Builder<'a> for QueryBuilder<'a> {
             })
     }
 
-    fn get_ordered_ids(
-        &self,
-        conn: &mut PgConnection,
-        unsorted_query: BoxedQuery,
-    ) -> QueryResult<Vec<i64>> {
+    fn get_ordered_ids(&self, conn: &mut PgConnection, unsorted_query: BoxedQuery) -> QueryResult<Vec<i64>> {
         // If random sort specified, no other sorts matter
         if self.search.random_sort {
-            return apply_random_sort!(conn, self.search.ctx.client, unsorted_query, self.search)
-                .load(conn);
+            return apply_random_sort!(conn, self.search.ctx.client, unsorted_query, self.search).load(conn);
         }
 
         let default_sort = std::iter::once(ParsedSort {

@@ -31,12 +31,9 @@ pub fn value_diff(old: Value, new: Value) -> Option<Value> {
 
     match (old, new) {
         (Value::Array(old_array), Value::Array(new_array)) => array_diff(old_array, new_array),
-        (Value::Object(old_object), Value::Object(new_object)) => {
-            object_diff(old_object, new_object)
-        }
+        (Value::Object(old_object), Value::Object(new_object)) => object_diff(old_object, new_object),
         (old, new) => (old != new).then(|| {
-            let is_primitive_change =
-                value_index(&old) == value_index(&new) || old.is_null() || new.is_null();
+            let is_primitive_change = value_index(&old) == value_index(&new) || old.is_null() || new.is_null();
             let change_name = if is_primitive_change {
                 "primitive change"
             } else {
@@ -57,10 +54,7 @@ fn array_diff(old: Vec<Value>, new: Vec<Value>) -> Option<Value> {
     let new_set: HashSet<_> = new.iter().collect();
     let new_in_old: Vec<_> = new.iter().map(|item| old_set.contains(item)).collect();
 
-    let removed: Vec<_> = old
-        .into_iter()
-        .filter(|item| !new_set.contains(item))
-        .collect();
+    let removed: Vec<_> = old.into_iter().filter(|item| !new_set.contains(item)).collect();
     let added: Vec<_> = new
         .into_iter()
         .zip(new_in_old)
@@ -71,9 +65,7 @@ fn array_diff(old: Vec<Value>, new: Vec<Value>) -> Option<Value> {
         let change_type = ("type".into(), "list change".into());
         let items_added = ("added".into(), added.into());
         let items_removed = ("removed".into(), removed.into());
-        let change = [change_type, items_added, items_removed]
-            .into_iter()
-            .collect();
+        let change = [change_type, items_added, items_removed].into_iter().collect();
         Value::Object(change)
     })
 }
@@ -89,10 +81,7 @@ fn object_diff(old: Map<String, Value>, mut new: Map<String, Value>) -> Option<V
         .filter(|&key| !old.contains_key(key))
         .cloned()
         .collect();
-    let added_properties: Vec<_> = added_keys
-        .iter()
-        .filter_map(|key| new.remove_entry(key))
-        .collect();
+    let added_properties: Vec<_> = added_keys.iter().filter_map(|key| new.remove_entry(key)).collect();
 
     // Check for keys present in old object
     for (key, old_value) in old {
@@ -142,8 +131,7 @@ fn set_default_snapshot(
     let defaulted_data = json!({"default": true});
     let non_defaulted_data = json!({"default": false});
 
-    let old_default_diff =
-        value_diff(defaulted_data.clone(), non_defaulted_data.clone()).expect(PANIC_MESSAGE);
+    let old_default_diff = value_diff(defaulted_data.clone(), non_defaulted_data.clone()).expect(PANIC_MESSAGE);
     NewSnapshot {
         user_id: client.id,
         operation: ResourceOperation::Modified,

@@ -32,6 +32,6 @@ docker build --quiet \
     "$repo_root/server"
 
 docker run --rm \
-    --volume "$repo_root/server:/opt/app:ro" \
-    --workdir /opt/app \
+    --volume "$repo_root:/workspace:ro" \
+    --workdir /workspace/server \
     "$image" cargo fmt -- --check

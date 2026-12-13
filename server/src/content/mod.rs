@@ -50,11 +50,7 @@ impl Content {
     }
 
     /// Computes thumbnail for uploaded content.
-    pub async fn thumbnail(
-        self,
-        config: &Config,
-        thumbnail_type: ThumbnailType,
-    ) -> ApiResult<DynamicImage> {
+    pub async fn thumbnail(self, config: &Config, thumbnail_type: ThumbnailType) -> ApiResult<DynamicImage> {
         let token = self.save(config).await?;
         let temp_path = token.path(config);
         tokio::task::block_in_place({

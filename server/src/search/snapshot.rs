@@ -39,10 +39,7 @@ impl<'a> Builder<'a> for QueryBuilder<'a> {
     }
 
     fn build_filtered(&mut self, _conn: &mut PgConnection) -> ApiResult<BoxedQuery> {
-        let base_query = snapshot::table
-            .select(snapshot::id)
-            .left_join(user::table)
-            .into_boxed();
+        let base_query = snapshot::table.select(snapshot::id).left_join(user::table).into_boxed();
         self.search
             .filters
             .iter()
@@ -59,15 +56,10 @@ impl<'a> Builder<'a> for QueryBuilder<'a> {
             })
     }
 
-    fn get_ordered_ids(
-        &self,
-        conn: &mut PgConnection,
-        unsorted_query: BoxedQuery,
-    ) -> QueryResult<Vec<i64>> {
+    fn get_ordered_ids(&self, conn: &mut PgConnection, unsorted_query: BoxedQuery) -> QueryResult<Vec<i64>> {
         // If random sort specified, no other sorts matter
         if self.search.random_sort {
-            return apply_random_sort!(conn, self.search.ctx.client, unsorted_query, self.search)
-                .load(conn);
+            return apply_random_sort!(conn, self.search.ctx.client, unsorted_query, self.search).load(conn);
         }
 
         let default_sort = std::iter::once(ParsedSort {
@@ -97,5 +89,4 @@ impl<'a> QueryBuilder<'a> {
     }
 }
 
-type BoxedQuery =
-    IntoBoxed<'static, LeftJoin<Select<snapshot::table, snapshot::id>, user::table>, Pg>;
+type BoxedQuery = IntoBoxed<'static, LeftJoin<Select<snapshot::table, snapshot::id>, user::table>, Pg>;

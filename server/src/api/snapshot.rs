@@ -69,12 +69,7 @@ async fn list(
                 offset,
                 limit,
                 total,
-                results: SnapshotInfo::new_batch_from_ids(
-                    conn,
-                    &ctx.config,
-                    &selected_snapshots,
-                    resource.fields,
-                )?,
+                results: SnapshotInfo::new_batch_from_ids(conn, &ctx.config, &selected_snapshots, resource.fields)?,
             }))
         })
         .await

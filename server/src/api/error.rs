@@ -124,9 +124,7 @@ pub enum ApiError {
     PoolHasRelationships,
     StdIo(#[from] std::io::Error),
     TaskJoin(#[from] tokio::task::JoinError),
-    #[error(
-        "A password reset link is already active. Use the existing link or wait for it to expire."
-    )]
+    #[error("A password reset link is already active. Use the existing link or wait for it to expire.")]
     ResetAlreadyRequested,
     #[error("Password reset token is invalid")]
     UnauthorizedPasswordReset,
@@ -153,12 +151,8 @@ impl ApiError {
             | Self::MissingFormData
             | Self::MissingMetadata
             | Self::QueryTooLong(_) => StatusCode::BAD_REQUEST,
-            Self::NotLoggedIn | Self::Password(_) | Self::UnauthorizedPasswordReset => {
-                StatusCode::UNAUTHORIZED
-            }
-            Self::ResetAlreadyRequested | Self::AlreadyExists(_) | Self::ResourceModified => {
-                StatusCode::CONFLICT
-            }
+            Self::NotLoggedIn | Self::Password(_) | Self::UnauthorizedPasswordReset => StatusCode::UNAUTHORIZED,
+            Self::ResetAlreadyRequested | Self::AlreadyExists(_) | Self::ResourceModified => StatusCode::CONFLICT,
             Self::Hidden(_) | Self::InsufficientPrivileges => StatusCode::FORBIDDEN,
             Self::NotFound(_) => StatusCode::NOT_FOUND,
             Self::UnsupportedExtension(_) => StatusCode::UNSUPPORTED_MEDIA_TYPE,
@@ -323,18 +317,13 @@ pub fn map_unique_violation<T>(result: QueryResult<T>, property: ResourcePropert
     }
 }
 
-pub fn map_foreign_key_violation<T>(
-    result: QueryResult<T>,
-    resource: ResourceType,
-) -> ApiResult<T> {
+pub fn map_foreign_key_violation<T>(result: QueryResult<T>, resource: ResourceType) -> ApiResult<T> {
     use diesel::result::DatabaseErrorKind;
     use diesel::result::Error as DeiselError;
 
     match result {
         Ok(value) => Ok(value),
-        Err(DeiselError::DatabaseError(DatabaseErrorKind::ForeignKeyViolation, _)) => {
-            Err(ApiError::NotFound(resource))
-        }
+        Err(DeiselError::DatabaseError(DatabaseErrorKind::ForeignKeyViolation, _)) => Err(ApiError::NotFound(resource)),
         Err(err) => Err(err.into()),
     }
 }

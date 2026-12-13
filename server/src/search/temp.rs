@@ -1,6 +1,6 @@
 use crate::schema::{
-    pool, pool_category, pool_statistics, post, post_favorite, post_score, post_statistics, tag,
-    tag_category, tag_statistics, user,
+    pool, pool_category, pool_statistics, post, post_favorite, post_score, post_statistics, tag, tag_category,
+    tag_statistics, user,
 };
 
 diesel::table! {

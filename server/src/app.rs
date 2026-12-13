@@ -111,9 +111,7 @@ pub fn enable_tracing(state: &AppState) {
 
 #[cfg(feature = "load_env")]
 pub fn load_env() -> dotenvy::Result<()> {
-    if let Some(env_path) =
-        std::env::args().find_map(|arg| arg.strip_prefix("--env-path=").map(ToOwned::to_owned))
-    {
+    if let Some(env_path) = std::env::args().find_map(|arg| arg.strip_prefix("--env-path=").map(ToOwned::to_owned)) {
         // If env_path is specified in args, read from that path
         dotenvy::from_filename(env_path)
     } else {
@@ -155,10 +153,7 @@ pub async fn run(state: AppState) -> std::io::Result<()> {
 
     let address = format!("0.0.0.0:{}", config::port());
     let listener = TcpListener::bind(address).await?;
-    info!(
-        "Munboard server running on {} threads",
-        Handle::current().metrics().num_workers()
-    );
+    info!("Munboard server running on {} threads", Handle::current().metrics().num_workers());
     debug!("listening on {}", listener.local_addr()?);
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())

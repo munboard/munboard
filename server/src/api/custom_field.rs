@@ -19,8 +19,7 @@ use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-static COLOR_HEX_REGEX: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^#[0-9a-fA-F]{6}$").unwrap());
+static COLOR_HEX_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^#[0-9a-fA-F]{6}$").unwrap());
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -49,8 +48,7 @@ async fn list(
 
     connection_pool
         .transaction(move |conn| {
-            let all_custom_fields: Vec<CustomField> =
-                custom_field::table.order(custom_field::name).load(conn)?;
+            let all_custom_fields: Vec<CustomField> = custom_field::table.order(custom_field::name).load(conn)?;
             Ok::<_, diesel::result::Error>(UnpagedResponse {
                 results: CustomFieldInfo::new_batch(all_custom_fields, resource.fields),
             })
@@ -126,10 +124,7 @@ async fn create(
         && !color.is_empty()
         && !COLOR_HEX_REGEX.is_match(color)
     {
-        return Err(ApiError::ExpressionFailsRegex(
-            SmallString::new(&**color),
-            RegexType::CustomField,
-        ));
+        return Err(ApiError::ExpressionFailsRegex(SmallString::new(&**color), RegexType::CustomField));
     }
 
     let custom_field = connection_pool
@@ -209,10 +204,7 @@ async fn update(
             }
             if let Some(ref color) = body.color {
                 if !color.is_empty() && !COLOR_HEX_REGEX.is_match(color) {
-                    return Err(ApiError::ExpressionFailsRegex(
-                        SmallString::new(&**color),
-                        RegexType::CustomField,
-                    ));
+                    return Err(ApiError::ExpressionFailsRegex(SmallString::new(&**color), RegexType::CustomField));
                 }
                 if body.name.is_none() {
                     ctx.verify_privilege(Action::CustomFieldEditName)?;
@@ -221,10 +213,8 @@ async fn update(
             }
             new_cf.last_edit_time = DateTime::now();
 
-            let new_cf: CustomField = error::map_unique_violation(
-                new_cf.save_changes(conn),
-                ResourceProperty::CustomFieldName,
-            )?;
+            let new_cf: CustomField =
+                error::map_unique_violation(new_cf.save_changes(conn), ResourceProperty::CustomFieldName)?;
             snapshot::custom_field::modification_snapshot(conn, ctx.client, &old_cf, &new_cf)?;
             Ok::<_, ApiError>(new_cf)
         })

@@ -20,12 +20,11 @@ pub enum TokenCryptoError {
 
 /// Parses a 64-character hex string into the 32-byte AES-256-GCM key.
 pub fn parse_key(hex_key: &str) -> Result<[u8; 32], String> {
-    let bytes = hex::decode(hex_key).map_err(|_| {
-        "token_encryption_secret must be a 64-character hexadecimal string".to_string()
-    })?;
-    bytes.try_into().map_err(|_| {
-        "token_encryption_secret must be exactly 32 bytes (64 hexadecimal characters)".to_string()
-    })
+    let bytes = hex::decode(hex_key)
+        .map_err(|_| "token_encryption_secret must be a 64-character hexadecimal string".to_string())?;
+    bytes
+        .try_into()
+        .map_err(|_| "token_encryption_secret must be exactly 32 bytes (64 hexadecimal characters)".to_string())
 }
 
 /// Encrypts `token` with a fresh 12-byte nonce.
@@ -41,11 +40,7 @@ pub fn encrypt(key: &[u8; 32], token: &str) -> (Vec<u8>, Vec<u8>) {
 }
 
 /// Decrypts `ciphertext` using the given `nonce`.
-pub fn decrypt(
-    key: &[u8; 32],
-    nonce: &[u8],
-    ciphertext: &[u8],
-) -> Result<String, TokenCryptoError> {
+pub fn decrypt(key: &[u8; 32], nonce: &[u8], ciphertext: &[u8]) -> Result<String, TokenCryptoError> {
     let cipher = Aes256Gcm::new(key.into());
     let plaintext = cipher
         .decrypt(Nonce::from_slice(nonce), ciphertext)

@@ -103,13 +103,8 @@ pub fn enabled() -> bool {
 
 /// Starts server CLI.
 pub fn command_line_mode(state: &AppState) {
-    println!(
-        "Running Munboard admin command line interface on {} threads.",
-        app::num_rayon_threads()
-    );
-    println!(
-        "Enter \"help\" for a list of commands, \"done\" to escape current task and \"exit\" when finished.\n"
-    );
+    println!("Running Munboard admin command line interface on {} threads.", app::num_rayon_threads());
+    println!("Enter \"help\" for a list of commands, \"done\" to escape current task and \"exit\" when finished.\n");
 
     // Set up signal handlers to cancel long-running tasks
     install_signal_handlers();
@@ -122,25 +117,20 @@ pub fn command_line_mode(state: &AppState) {
     let mut post_editor = input::create_editor();
     let mut task_editor = input::create_editor();
     let mut user_editor = input::create_editor();
-    input::user_input_loop(
-        state,
-        &mut task_editor,
-        |state: &AppState, editor: &mut TaskEditor| {
-            let user_input = input::read("Please select a task: ", editor)?;
+    input::user_input_loop(state, &mut task_editor, |state: &AppState, editor: &mut TaskEditor| {
+        let user_input = input::read("Please select a task: ", editor)?;
 
-            let task = AdminTask::from_str(&user_input).map_err(|_| {
-                let possible_arguments: Vec<&str> =
-                    AdminTask::iter().map(AdminTask::into).collect();
-                format!("Command line arguments must be one of {possible_arguments:?}")
-            })?;
-            run_task(state, task, &mut post_editor, &mut user_editor);
+        let task = AdminTask::from_str(&user_input).map_err(|_| {
+            let possible_arguments: Vec<&str> = AdminTask::iter().map(AdminTask::into).collect();
+            format!("Command line arguments must be one of {possible_arguments:?}")
+        })?;
+        run_task(state, task, &mut post_editor, &mut user_editor);
 
-            if CANCELLED.load(Ordering::SeqCst) {
-                error!("Task aborted.\n");
-            }
-            Ok(())
-        },
-    );
+        if CANCELLED.load(Ordering::SeqCst) {
+            error!("Task aborted.\n");
+        }
+        Ok(())
+    });
 }
 
 pub fn mock_editor() -> PostEditor {
@@ -202,12 +192,7 @@ fn client() -> Client {
 /// Runs a single task. This function is designed to only establish a connection to the database
 /// if necessary. That way users can run tasks that don't require database connection without
 /// spinning up the database.
-fn run_task(
-    state: &AppState,
-    task: AdminTask,
-    post_editor: &mut PostEditor,
-    user_editor: &mut UserEditor,
-) {
+fn run_task(state: &AppState, task: AdminTask, post_editor: &mut PostEditor, user_editor: &mut UserEditor) {
     CANCELLED.store(false, Ordering::SeqCst);
     match task {
         AdminTask::CheckIntegrity => post::check_integrity(state, post_editor),

@@ -1,8 +1,6 @@
 use crate::api::doc::POST_TAG;
 use crate::api::error::{ApiError, ApiResult};
-use crate::api::{
-    DeleteBody, MergeBody, PageParams, PagedResponse, RatingBody, ResourceParams, error,
-};
+use crate::api::{DeleteBody, MergeBody, PageParams, PagedResponse, RatingBody, ResourceParams, error};
 use crate::app::{AppState, Context};
 use crate::config::{Action, Config};
 use crate::content::hash::PostHash;
@@ -13,14 +11,11 @@ use crate::content::{Content, signature, upload};
 use crate::db::AsyncConnectionPool;
 use crate::extract::{Ctx, Json, JsonOrMultipart, Path, Query};
 use crate::model::enums::{PostFlag, PostFlags, PostSafety, ResourceProperty, ResourceType, Score};
-use crate::model::post::{
-    NewPost, NewPostFeature, NewPostSignature, Post, PostFavorite, PostScore, PostSignature,
-};
+use crate::model::post::{NewPost, NewPostFeature, NewPostSignature, Post, PostFavorite, PostScore, PostSignature};
 use crate::resource::custom_field::CustomFieldValue;
 use crate::resource::post::{Field, Note, PostInfo};
 use crate::schema::{
-    custom_field, post, post_custom_field, post_favorite, post_feature, post_score, post_signature,
-    post_statistics,
+    custom_field, post, post_custom_field, post_favorite, post_feature, post_score, post_signature, post_statistics,
 };
 use crate::search::post::QueryBuilder;
 use crate::search::{Builder, preferences};
@@ -33,8 +28,8 @@ use axum::extract::DefaultBodyLimit;
 use diesel::dsl::{exists, not, sql};
 use diesel::sql_types::Integer;
 use diesel::{
-    ExpressionMethods, Insertable, OptionalExtension, PgConnection, QueryDsl, RunQueryDsl,
-    SaveChangesDsl, SelectableHelper,
+    ExpressionMethods, Insertable, OptionalExtension, PgConnection, QueryDsl, RunQueryDsl, SaveChangesDsl,
+    SelectableHelper,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::HashMap;
@@ -89,11 +84,7 @@ struct Multipart<T> {
 /// more pessimistic than necessary, as parallel updates are safe if the sets of tags are
 /// disjoint. However, allowing disjoint tagging introduces additional complexity so it
 /// isn't being done as of now.
-async fn tagging_update<T, F>(
-    connection_pool: &AsyncConnectionPool,
-    tags_updated: bool,
-    update: F,
-) -> ApiResult<T>
+async fn tagging_update<T, F>(connection_pool: &AsyncConnectionPool, tags_updated: bool, update: F) -> ApiResult<T>
 where
     T: Send + 'static,
     F: FnOnce(&mut db::Connection) -> ApiResult<T> + Send + 'static,
@@ -218,12 +209,7 @@ async fn list(
                 offset,
                 limit,
                 total,
-                results: PostInfo::new_batch_from_ids(
-                    conn,
-                    &ctx,
-                    &selected_posts,
-                    resource.fields,
-                )?,
+                results: PostInfo::new_batch_from_ids(conn, &ctx, &selected_posts, resource.fields)?,
             }))
         })
         .await
@@ -351,8 +337,7 @@ async fn get_neighbors(
                 if post_id_batch.len() < usize::try_from(limit).unwrap_or(usize::MAX)
                     || limit >= MAX_NEIGHBOR_LIMIT
                     || post_id_batch.len() == usize::MAX
-                    || (post_position.is_some()
-                        && post_position != Some(post_id_batch.len().saturating_sub(1)))
+                    || (post_position.is_some() && post_position != Some(post_id_batch.len().saturating_sub(1)))
                 {
                     let prev_post_id = post_position
                         .and_then(|index| index.checked_sub(1))
@@ -464,9 +449,7 @@ async fn feature(
                 return Err(ApiError::AlreadyExists(ResourceProperty::PostFeature));
             }
 
-            let insert_result = new_post_feature
-                .insert_into(post_feature::table)
-                .execute(conn);
+            let insert_result = new_post_feature.insert_into(post_feature::table).execute(conn);
             error::map_foreign_key_violation(insert_result, ResourceType::Post)?;
             snapshot::post::feature_snapshot(conn, ctx.client, previous_feature_id, body.id)?;
             Ok::<_, ApiError>(())
@@ -491,15 +474,13 @@ async fn reverse_search_impl(
         ctx.verify_privilege(Action::UploadUseDownloader)?;
     }
 
-    let content = Content::new(body.content_token, body.content_url)
-        .ok_or(ApiError::MissingContent(ResourceType::Post))?;
+    let content =
+        Content::new(body.content_token, body.content_url).ok_or(ApiError::MissingContent(ResourceType::Post))?;
     let content_properties = content.compute_properties(&ctx).await?;
 
     let Ctx(ctx, connection_pool) = ctx;
-    let similarity_threshold = min_similarity
-        .map_or(ctx.config.post_similarity_threshold, |percentage| {
-            f64::from(percentage) / 100.0
-        });
+    let similarity_threshold =
+        min_similarity.map_or(ctx.config.post_similarity_threshold, |percentage| f64::from(percentage) / 100.0);
     connection_pool
         .transaction(move |conn| {
             let _timer = crate::time::Timer::new("reverse search");
@@ -515,27 +496,20 @@ async fn reverse_search_impl(
                 conn,
                 &signature::generate_indexes(&content_properties.signature),
             )?;
-            info!(
-                "Found {} similar signatures",
-                similar_signature_candidates.len()
-            );
+            info!("Found {} similar signatures", similar_signature_candidates.len());
 
             // Filter candidates based on similarity score
             let content_signature_cache = SignatureCache::new(&content_properties.signature);
             let mut similar_signatures: Vec<_> = similar_signature_candidates
                 .into_iter()
-                .filter(|post_signature| {
-                    Some(post_signature.post_id) != exact_post.as_ref().map(|post| post.id)
-                })
+                .filter(|post_signature| Some(post_signature.post_id) != exact_post.as_ref().map(|post| post.id))
                 .filter_map(|post_signature| {
-                    let distance =
-                        signature::distance(&content_signature_cache, &post_signature.signature);
+                    let distance = signature::distance(&content_signature_cache, &post_signature.signature);
                     let distance_threshold = 1.0 - similarity_threshold;
                     (distance <= distance_threshold).then_some((post_signature.post_id, distance))
                 })
                 .collect();
-            similar_signatures
-                .sort_unstable_by(|(_, dist_a), (_, dist_b)| dist_a.total_cmp(dist_b));
+            similar_signatures.sort_unstable_by(|(_, dist_a), (_, dist_b)| dist_a.total_cmp(dist_b));
 
             let (post_ids, distances): (Vec<_>, Vec<_>) = similar_signatures.into_iter().unzip();
             Ok::<_, ApiError>(ReverseSearchResponse {
@@ -579,9 +553,9 @@ where
 {
     let value = Option::<u8>::deserialize(deserializer)?;
     match value {
-        Some(percentage) if percentage > 100 => Err(serde::de::Error::custom(
-            "minSimilarity must be between 0 and 100",
-        )),
+        Some(percentage) if percentage > 100 => {
+            Err(serde::de::Error::custom("minSimilarity must be between 0 and 100"))
+        }
         _ => Ok(value),
     }
 }
@@ -650,22 +624,12 @@ async fn reverse_search(
             } else {
                 return Err(ApiError::MissingFormData);
             };
-            reverse_search_impl(
-                ctx,
-                params.resource,
-                params.min_similarity,
-                reverse_search_body,
-            )
-            .await
+            reverse_search_impl(ctx, params.resource, params.min_similarity, reverse_search_body).await
         }
     }
 }
 
-async fn create_impl(
-    ctx: Ctx,
-    params: ResourceParams<Field>,
-    body: PostCreateBody,
-) -> ApiResult<Json<PostInfo>> {
+async fn create_impl(ctx: Ctx, params: ResourceParams<Field>, body: PostCreateBody) -> ApiResult<Json<PostInfo>> {
     let action = if body.anonymous.unwrap_or(false) {
         Action::PostCreateAnonymous
     } else {
@@ -680,8 +644,8 @@ async fn create_impl(
         ctx.verify_privilege(Action::UploadUseDownloader)?;
     }
 
-    let content = Content::new(body.content_token, body.content_url)
-        .ok_or(ApiError::MissingContent(ResourceType::Post))?;
+    let content =
+        Content::new(body.content_token, body.content_url).ok_or(ApiError::MissingContent(ResourceType::Post))?;
     let content_properties = content.get_or_compute_properties(&ctx).await?;
 
     let Ctx(ctx, connection_pool) = ctx;
@@ -695,12 +659,8 @@ async fn create_impl(
         let ctx = ctx.clone();
         move |conn| {
             // We do this before post insertion so that the post sequence isn't incremented if it fails
-            let (tag_ids, tags) = update::tag::get_or_create_tag_ids(
-                conn,
-                &ctx,
-                body.tags.unwrap_or_default(),
-                FetchMode::Deep,
-            )?;
+            let (tag_ids, tags) =
+                update::tag::get_or_create_tag_ids(conn, &ctx, body.tags.unwrap_or_default(), FetchMode::Deep)?;
             let relations = body.relations.unwrap_or_default();
             let notes = body.notes.unwrap_or_default();
 
@@ -743,22 +703,14 @@ async fn create_impl(
 
             // Move content to permanent location
             let temp_path = content_properties.token.path(&ctx.config);
-            filesystem::move_file(
-                &temp_path,
-                &post_hash.content_path(content_properties.mime_type),
-            )?;
+            filesystem::move_file(&temp_path, &post_hash.content_path(content_properties.mime_type))?;
 
             // Create thumbnails
             if let Some(thumbnail) = custom_thumbnail {
                 ctx.verify_privilege(Action::PostEditThumbnail)?;
                 update::post::thumbnail(conn, &post_hash, &thumbnail, ThumbnailCategory::Custom)?;
             }
-            update::post::thumbnail(
-                conn,
-                &post_hash,
-                &content_properties.thumbnail,
-                ThumbnailCategory::Generated,
-            )?;
+            update::post::thumbnail(conn, &post_hash, &content_properties.thumbnail, ThumbnailCategory::Generated)?;
 
             let post_data = SnapshotData {
                 safety: post.safety,
@@ -867,12 +819,7 @@ async fn create(
         JsonOrMultipart::Multipart(payload) => {
             // Verify before extract so anonymous clients cannot write temp files.
             ctx.verify_privilege(Action::PostCreateIdentified)?;
-            let decoded_body = upload::extract(
-                &ctx.config,
-                payload,
-                [PartName::Content, PartName::Thumbnail],
-            )
-            .await?;
+            let decoded_body = upload::extract(&ctx.config, payload, [PartName::Content, PartName::Thumbnail]).await?;
             let metadata = decoded_body.metadata.ok_or(ApiError::MissingMetadata)?;
             let mut new_post: PostCreateBody = serde_json::from_slice(&metadata)?;
             let [content_token, thumbnail_token] = decoded_body.files;
@@ -944,27 +891,16 @@ async fn merge(
                 .optional()?
                 .ok_or(ApiError::NotFound(ResourceType::Post))?;
             api::verify_version(absorbed_post.last_edit_time, body.post_info.remove_version)?;
-            api::verify_version(
-                merge_to_post.last_edit_time,
-                body.post_info.merge_to_version,
-            )?;
+            api::verify_version(merge_to_post.last_edit_time, body.post_info.merge_to_version)?;
 
-            update::post::merge(
-                conn,
-                &config,
-                &absorbed_post,
-                &merge_to_post,
-                body.replace_content,
-            )?;
+            update::post::merge(conn, &config, &absorbed_post, &merge_to_post, body.replace_content)?;
             snapshot::post::merge_snapshot(conn, ctx.client, absorbed_id, merge_to_id)?;
             Ok(())
         }
     })
     .await?;
     connection_pool
-        .transaction(move |conn| {
-            PostInfo::new_from_id(conn, &ctx, body.post_info.merge_to, params.fields)
-        })
+        .transaction(move |conn| PostInfo::new_from_id(conn, &ctx, body.post_info.merge_to, params.fields))
         .await
         .map(Json)
 }
@@ -1001,9 +937,7 @@ async fn favorite(
     connection_pool
         .transaction(move |conn| {
             diesel::delete(post_favorite::table.find((post_id, user_id))).execute(conn)?;
-            let insert_result = new_post_favorite
-                .insert_into(post_favorite::table)
-                .execute(conn);
+            let insert_result = new_post_favorite.insert_into(post_favorite::table).execute(conn);
             error::map_foreign_key_violation(insert_result, ResourceType::Post)
         })
         .await?;
@@ -1160,8 +1094,7 @@ async fn update_impl(
                 } else {
                     FetchMode::Shallow
                 };
-                let (updated_tag_ids, tags) =
-                    update::tag::get_or_create_tag_ids(conn, &ctx, tags, fetch_mode)?;
+                let (updated_tag_ids, tags) = update::tag::get_or_create_tag_ids(conn, &ctx, tags, fetch_mode)?;
                 update::post::set_tags(conn, post_id, &updated_tag_ids)?;
                 new_snapshot_data.tags = tags;
             }
@@ -1193,25 +1126,15 @@ async fn update_impl(
                     words: signature::generate_indexes(&content_properties.signature).into(),
                 };
                 diesel::delete(post_signature::table.find(post_id)).execute(conn)?;
-                new_post_signature
-                    .insert_into(post_signature::table)
-                    .execute(conn)?;
+                new_post_signature.insert_into(post_signature::table).execute(conn)?;
 
                 // Replace content
                 let temp_path = content_properties.token.path(&ctx.config);
                 filesystem::delete_content(&post_hash, old_mime_type)?;
-                filesystem::move_file(
-                    &temp_path,
-                    &post_hash.content_path(content_properties.mime_type),
-                )?;
+                filesystem::move_file(&temp_path, &post_hash.content_path(content_properties.mime_type))?;
 
                 // Replace generated thumbnail
-                update::post::thumbnail(
-                    conn,
-                    &post_hash,
-                    &content_properties.thumbnail,
-                    ThumbnailCategory::Generated,
-                )?;
+                update::post::thumbnail(conn, &post_hash, &content_properties.thumbnail, ThumbnailCategory::Generated)?;
             }
             if let Some(thumbnail) = custom_thumbnail {
                 ctx.verify_privilege(Action::PostEditThumbnail)?;
@@ -1220,10 +1143,8 @@ async fn update_impl(
             if let Some(custom_fields) = body.custom_fields {
                 ctx.verify_privilege(Action::PostEditCustomFields)?;
 
-                diesel::delete(
-                    post_custom_field::table.filter(post_custom_field::post_id.eq(post_id)),
-                )
-                .execute(conn)?;
+                diesel::delete(post_custom_field::table.filter(post_custom_field::post_id.eq(post_id)))
+                    .execute(conn)?;
 
                 let mut new_values: Vec<CustomFieldValue> = Vec::with_capacity(custom_fields.len());
                 for (name, value) in &custom_fields {
@@ -1255,17 +1176,8 @@ async fn update_impl(
             }
 
             new_post.last_edit_time = DateTime::now();
-            let _: Post = error::map_unique_violation(
-                new_post.save_changes(conn),
-                ResourceProperty::PostContent,
-            )?;
-            snapshot::post::modification_snapshot(
-                conn,
-                ctx.client,
-                post_id,
-                old_snapshot_data,
-                new_snapshot_data,
-            )?;
+            let _: Post = error::map_unique_violation(new_post.save_changes(conn), ResourceProperty::PostContent)?;
+            snapshot::post::modification_snapshot(conn, ctx.client, post_id, old_snapshot_data, new_snapshot_data)?;
             Ok(())
         }
     })
@@ -1276,9 +1188,7 @@ async fn update_impl(
         .map(Json)
 }
 
-fn deserialize_clearable_date<'de, D: Deserializer<'de>>(
-    d: D,
-) -> Result<Option<Option<DateTime>>, D::Error> {
+fn deserialize_clearable_date<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<DateTime>>, D::Error> {
     Ok(Some(Option::<DateTime>::deserialize(d)?))
 }
 
@@ -1373,12 +1283,7 @@ async fn update(
     match body {
         JsonOrMultipart::Json(payload) => update_impl(ctx, post_id, params, payload).await,
         JsonOrMultipart::Multipart(payload) => {
-            let decoded_body = upload::extract(
-                &ctx.config,
-                payload,
-                [PartName::Content, PartName::Thumbnail],
-            )
-            .await?;
+            let decoded_body = upload::extract(&ctx.config, payload, [PartName::Content, PartName::Thumbnail]).await?;
             let metadata = decoded_body.metadata.ok_or(ApiError::MissingMetadata)?;
             let mut post_update: PostUpdateBody = serde_json::from_slice(&metadata)?;
             let [content_token, thumbnail_token] = decoded_body.files;
@@ -1511,8 +1416,7 @@ mod test {
     use crate::model::enums::{ResourceType, UserRank};
     use crate::model::post::Post;
     use crate::schema::{
-        custom_field, post, post_custom_field, post_feature, post_statistics, tag, tag_name, user,
-        user_statistics,
+        custom_field, post, post_custom_field, post_feature, post_statistics, tag, tag_name, user, user_statistics,
     };
     use crate::search::post::Token;
     use crate::string::SmallString;
@@ -1524,9 +1428,7 @@ mod test {
     use axum::http::StatusCode;
     use axum_test::TestServer;
     use diesel::dsl::exists;
-    use diesel::{
-        ExpressionMethods, PgConnection, QueryDsl, QueryResult, RunQueryDsl, SelectableHelper,
-    };
+    use diesel::{ExpressionMethods, PgConnection, QueryDsl, QueryResult, RunQueryDsl, SelectableHelper};
     use serde_json::Value;
     use serial_test::{parallel, serial};
     use strum::IntoEnumIterator;
@@ -1561,31 +1463,11 @@ mod test {
             let path = format!("post/list_{token}_sorted");
             verify_response(&query, &path).await?;
         }
-        verify_response(
-            &format!("{QUERY}=-pool:Fantasy {PARAMS}"),
-            "post/list_pool_name_filtered",
-        )
-        .await?;
-        verify_response(
-            &format!("{QUERY}=pool:*a*t* {PARAMS}"),
-            "post/list_pool_name_wildcards_filtered",
-        )
-        .await?;
-        verify_response(
-            &format!("{QUERY}=special:liked {PARAMS}"),
-            "post/list_liked_filtered",
-        )
-        .await?;
-        verify_response(
-            &format!("{QUERY}=special:disliked {PARAMS}"),
-            "post/list_disliked_filtered",
-        )
-        .await?;
-        verify_response(
-            &format!("{QUERY}=special:tumbleweed {PARAMS}"),
-            "post/list_tumbleweed_filtered",
-        )
-        .await
+        verify_response(&format!("{QUERY}=-pool:Fantasy {PARAMS}"), "post/list_pool_name_filtered").await?;
+        verify_response(&format!("{QUERY}=pool:*a*t* {PARAMS}"), "post/list_pool_name_wildcards_filtered").await?;
+        verify_response(&format!("{QUERY}=special:liked {PARAMS}"), "post/list_liked_filtered").await?;
+        verify_response(&format!("{QUERY}=special:disliked {PARAMS}"), "post/list_disliked_filtered").await?;
+        verify_response(&format!("{QUERY}=special:tumbleweed {PARAMS}"), "post/list_tumbleweed_filtered").await
     }
 
     #[tokio::test]
@@ -1613,31 +1495,15 @@ mod test {
     #[parallel]
     async fn get_neighbors() -> ApiResult<()> {
         const QUERY: &str = "around/?query=-sort:id";
-        verify_response(
-            &format!("GET /post/1/{QUERY}{FIELDS}"),
-            "post/get_1_neighbors",
-        )
-        .await?;
-        verify_response(
-            &format!("GET /post/4/{QUERY}{FIELDS}"),
-            "post/get_4_neighbors",
-        )
-        .await?;
-        verify_response(
-            &format!("GET /post/5/{QUERY}{FIELDS}"),
-            "post/get_5_neighbors",
-        )
-        .await
+        verify_response(&format!("GET /post/1/{QUERY}{FIELDS}"), "post/get_1_neighbors").await?;
+        verify_response(&format!("GET /post/4/{QUERY}{FIELDS}"), "post/get_4_neighbors").await?;
+        verify_response(&format!("GET /post/5/{QUERY}{FIELDS}"), "post/get_5_neighbors").await
     }
 
     #[tokio::test]
     #[parallel]
     async fn get_featured() -> ApiResult<()> {
-        verify_response(
-            &format!("GET /featured-post/?{FIELDS}"),
-            "post/get_featured",
-        )
-        .await
+        verify_response(&format!("GET /featured-post/?{FIELDS}"), "post/get_featured").await
     }
 
     #[tokio::test]
@@ -1676,11 +1542,7 @@ mod test {
     #[parallel]
     async fn reverse_search() -> ApiResult<()> {
         simulate_upload("1_pixel.png", "upload_for_reverse_search.png")?;
-        verify_response(
-            &format!("POST /posts/reverse-search/?{FIELDS}"),
-            "post/reverse_search",
-        )
-        .await
+        verify_response(&format!("POST /posts/reverse-search/?{FIELDS}"), "post/reverse_search").await
     }
 
     #[test]
@@ -1732,8 +1594,8 @@ mod test {
         let state = get_state();
         let (router, _) = crate::api::routes(state).split_for_parts();
         let app = NormalizePathLayer::trim_trailing_slash().layer(router);
-        let server = TestServer::new(ServiceExt::<Request>::into_make_service(app))
-            .expect("Test server must be constructible");
+        let server =
+            TestServer::new(ServiceExt::<Request>::into_make_service(app)).expect("Test server must be constructible");
 
         let boundary = "test_boundary";
         let metadata = r#"{"safety":"safe","contentToken":"anonymous_multipart.png"}"#;
@@ -1759,11 +1621,7 @@ mod test {
         // of an internal database error.
         verify_response("GET /posts/?limit=-1", "post/list_negative_limit").await?;
         verify_response("GET /posts/?limit=0", "post/list_zero_limit").await?;
-        verify_response(
-            "GET /posts/?offset=-1&limit=40",
-            "post/list_negative_offset",
-        )
-        .await
+        verify_response("GET /posts/?offset=-1&limit=40", "post/list_negative_offset").await
     }
 
     #[tokio::test]
@@ -1783,8 +1641,7 @@ mod test {
 
         verify_response(&format!("POST /post-merge/?{FIELDS}"), "post/merge").await?;
 
-        let has_post: bool =
-            diesel::select(exists(post::table.find(REMOVE_ID))).first(&mut conn)?;
+        let has_post: bool = diesel::select(exists(post::table.find(REMOVE_ID))).first(&mut conn)?;
         assert!(!has_post);
 
         let new_post = get_post(&mut conn)?;
@@ -1827,26 +1684,16 @@ mod test {
         let mut conn = get_connection()?;
         let (favorite_count, admin_favorite_count, last_edit_time) = get_post_info(&mut conn)?;
 
-        verify_response(
-            &format!("POST /post/{POST_ID}/favorite/?{FIELDS}"),
-            "post/favorite",
-        )
-        .await?;
+        verify_response(&format!("POST /post/{POST_ID}/favorite/?{FIELDS}"), "post/favorite").await?;
 
-        let (new_favorite_count, new_admin_favorite_count, new_last_edit_time) =
-            get_post_info(&mut conn)?;
+        let (new_favorite_count, new_admin_favorite_count, new_last_edit_time) = get_post_info(&mut conn)?;
         assert_eq!(new_favorite_count, favorite_count + 1);
         assert_eq!(new_admin_favorite_count, admin_favorite_count + 1);
         assert_eq!(new_last_edit_time, last_edit_time);
 
-        verify_response(
-            &format!("DELETE /post/{POST_ID}/favorite/?{FIELDS}"),
-            "post/unfavorite",
-        )
-        .await?;
+        verify_response(&format!("DELETE /post/{POST_ID}/favorite/?{FIELDS}"), "post/unfavorite").await?;
 
-        let (new_favorite_count, new_admin_favorite_count, new_last_edit_time) =
-            get_post_info(&mut conn)?;
+        let (new_favorite_count, new_admin_favorite_count, new_last_edit_time) = get_post_info(&mut conn)?;
         assert_eq!(new_favorite_count, favorite_count);
         assert_eq!(new_admin_favorite_count, admin_favorite_count);
         assert_eq!(new_last_edit_time, last_edit_time);
@@ -1874,21 +1721,13 @@ mod test {
         assert_eq!(new_score, score + 1);
         assert_eq!(new_last_edit_time, last_edit_time);
 
-        verify_response(
-            &format!("PUT /post/{POST_ID}/score/?{FIELDS}"),
-            "post/dislike",
-        )
-        .await?;
+        verify_response(&format!("PUT /post/{POST_ID}/score/?{FIELDS}"), "post/dislike").await?;
 
         let (new_score, new_last_edit_time) = get_post_info(&mut conn)?;
         assert_eq!(new_score, score - 1);
         assert_eq!(new_last_edit_time, last_edit_time);
 
-        verify_response(
-            &format!("PUT /post/{POST_ID}/score/?{FIELDS}"),
-            "post/remove_score",
-        )
-        .await?;
+        verify_response(&format!("PUT /post/{POST_ID}/score/?{FIELDS}"), "post/remove_score").await?;
 
         let (new_score, new_last_edit_time) = get_post_info(&mut conn)?;
         assert_eq!(new_score, score);
@@ -1903,11 +1742,7 @@ mod test {
         let get_post_info = |conn: &mut PgConnection| -> QueryResult<(Post, i64, i64)> {
             post::table
                 .inner_join(post_statistics::table)
-                .select((
-                    Post::as_select(),
-                    post_statistics::tag_count,
-                    post_statistics::relation_count,
-                ))
+                .select((Post::as_select(), post_statistics::tag_count, post_statistics::relation_count))
                 .filter(post::id.eq(POST_ID))
                 .first(conn)
         };
@@ -1935,11 +1770,7 @@ mod test {
         assert_ne!(new_tag_count, tag_count);
         assert_ne!(new_relation_count, relation_count);
 
-        verify_response(
-            &format!("PUT /post/{POST_ID}/?{FIELDS}"),
-            "post/edit_restore",
-        )
-        .await?;
+        verify_response(&format!("PUT /post/{POST_ID}/?{FIELDS}"), "post/edit_restore").await?;
 
         let new_tag_id: i64 = tag::table
             .select(tag::id)
@@ -1971,11 +1802,7 @@ mod test {
     #[tokio::test]
     #[serial]
     async fn custom_field() -> ApiResult<()> {
-        verify_response(
-            "PUT /post/1/?fields=id,customFields",
-            "post/edit_custom_fields",
-        )
-        .await?;
+        verify_response("PUT /post/1/?fields=id,customFields", "post/edit_custom_fields").await?;
         verify_response("PUT /post/1/?fields=id", "post/edit_invalid_custom_field").await?;
 
         // The valid update must have replaced the seeded values (foo=1, bar=2)
@@ -1987,10 +1814,7 @@ mod test {
             .filter(post_custom_field::post_id.eq(1))
             .order(custom_field::name)
             .load(&mut conn)?;
-        assert_eq!(
-            values,
-            vec![(SmallString::new("bar"), 5), (SmallString::new("foo"), 0)]
-        );
+        assert_eq!(values, vec![(SmallString::new("bar"), 5), (SmallString::new("foo"), 0)]);
 
         reset_database();
         Ok(())
@@ -2005,18 +1829,8 @@ mod test {
             "post/list_with_preferences",
         )
         .await?;
-        verify_response_with_user(
-            UserRank::Anonymous,
-            "GET /post/5",
-            "post/get_with_preferences",
-        )
-        .await?;
-        verify_response_with_user(
-            UserRank::Anonymous,
-            "GET /post/4/around",
-            "post/get_around_blacklisted",
-        )
-        .await?;
+        verify_response_with_user(UserRank::Anonymous, "GET /post/5", "post/get_with_preferences").await?;
+        verify_response_with_user(UserRank::Anonymous, "GET /post/4/around", "post/get_around_blacklisted").await?;
         verify_response_with_user(
             UserRank::Anonymous,
             "GET /post/4/around/?fields=id,relations,relationCount",
@@ -2064,11 +1878,7 @@ mod test {
         verify_response("DELETE /post/99/favorite", "post/unfavorite_nonexistent").await?;
 
         simulate_upload("1_pixel.png", "upload.png")?;
-        verify_response(
-            "POST /posts/reverse-search",
-            "post/reverse_search_invalid_token",
-        )
-        .await?;
+        verify_response("POST /posts/reverse-search", "post/reverse_search_invalid_token").await?;
 
         verify_response("POST /posts", "post/create_invalid_tag").await?;
         verify_response("POST /posts", "post/create_invalid_safety").await?;
@@ -2105,11 +1915,7 @@ mod test {
 
         // Test responses that attempt to access file outside temporary uploads directory
         simulate_upload("1_pixel.png", "cool_post.png")?;
-        verify_response(
-            "POST /posts/reverse-search",
-            "post/reverse_search_malicious_token",
-        )
-        .await?;
+        verify_response("POST /posts/reverse-search", "post/reverse_search_malicious_token").await?;
         verify_response("POST /posts", "post/create_malicious_content_token").await?;
         verify_response("POST /posts", "post/create_malicious_thumbnail_token").await?;
         verify_response("PUT /post/1", "post/edit_malicious_content_token").await?;

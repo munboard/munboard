@@ -6,15 +6,12 @@ use crate::model::snapshot::NewSnapshot;
 use crate::model::tag::TagName;
 use crate::resource::custom_field::CustomFieldValue;
 use crate::resource::post::Note;
-use crate::schema::{
-    custom_field, post_custom_field, post_feature, post_note, post_relation, post_tag, tag_name,
-};
+use crate::schema::{custom_field, post_custom_field, post_feature, post_note, post_relation, post_tag, tag_name};
 use crate::snapshot;
 use crate::string::{LargeString, SmallString};
 use crate::time::DateTime;
 use diesel::{
-    ExpressionMethods, JoinOnDsl, OptionalExtension, PgConnection, QueryDsl, QueryResult,
-    RunQueryDsl, SelectableHelper,
+    ExpressionMethods, JoinOnDsl, OptionalExtension, PgConnection, QueryDsl, QueryResult, RunQueryDsl, SelectableHelper,
 };
 use serde::Serialize;
 use serde_json::json;
@@ -58,11 +55,7 @@ impl SnapshotData {
             .optional()?;
         let custom_field_values: Vec<(SmallString, i64, SmallString)> = post_custom_field::table
             .inner_join(custom_field::table)
-            .select((
-                custom_field::name,
-                post_custom_field::value,
-                custom_field::color,
-            ))
+            .select((custom_field::name, post_custom_field::value, custom_field::color))
             .filter(post_custom_field::post_id.eq(post.id))
             .load(conn)?;
         Ok(Self {
@@ -88,8 +81,7 @@ impl SnapshotData {
         self.tags.sort_unstable();
         self.relations.sort_unstable();
         self.notes.sort_unstable_by_key(Note::id);
-        self.custom_fields
-            .sort_unstable_by(|a, b| a.name.cmp(&b.name));
+        self.custom_fields.sort_unstable_by(|a, b| a.name.cmp(&b.name));
     }
 }
 
@@ -118,8 +110,7 @@ pub fn feature_snapshot(
 
     if let Some(old_featured_post_id) = old_featured_post_id {
         let old_feature_diff =
-            snapshot::value_diff(featured_data.clone(), not_featured_data.clone())
-                .expect(PANIC_MESSAGE);
+            snapshot::value_diff(featured_data.clone(), not_featured_data.clone()).expect(PANIC_MESSAGE);
         NewSnapshot {
             user_id: client.id,
             operation: ResourceOperation::Modified,
@@ -130,8 +121,7 @@ pub fn feature_snapshot(
         .insert(conn)?;
     }
 
-    let new_feature_diff =
-        snapshot::value_diff(not_featured_data, featured_data).expect(PANIC_MESSAGE);
+    let new_feature_diff = snapshot::value_diff(not_featured_data, featured_data).expect(PANIC_MESSAGE);
     NewSnapshot {
         user_id: client.id,
         operation: ResourceOperation::Modified,

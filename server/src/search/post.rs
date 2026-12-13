@@ -4,28 +4,24 @@ use crate::auth::Client;
 use crate::content::hash::Checksum;
 use crate::model::enums::{PostFlag, PostFlags, PostSafety, PostType};
 use crate::schema::{
-    comment, custom_field, database_statistics, pool, pool_category, pool_name, pool_post, post,
-    post_custom_field, post_favorite, post_feature, post_note, post_score, post_statistics,
-    post_tag, tag, tag_category, tag_name, user,
+    comment, custom_field, database_statistics, pool, pool_category, pool_name, pool_post, post, post_custom_field,
+    post_favorite, post_feature, post_note, post_score, post_statistics, post_tag, tag, tag_category, tag_name, user,
 };
 use crate::search::{
-    self, Builder, CacheState, Condition, Order, ParsedSort, SearchCriteria, StrCondition,
-    UnparsedFilter, parse, preferences,
+    self, Builder, CacheState, Condition, Order, ParsedSort, SearchCriteria, StrCondition, UnparsedFilter, parse,
+    preferences,
 };
 use crate::{
-    apply_cache_filters, apply_condition, apply_distinct_if_multivalued, apply_filter,
-    apply_random_sort, apply_sort, apply_str_filter, apply_time_filter, update_filter_cache,
-    update_nonmatching_filter_cache,
+    apply_cache_filters, apply_condition, apply_distinct_if_multivalued, apply_filter, apply_random_sort, apply_sort,
+    apply_str_filter, apply_time_filter, update_filter_cache, update_nonmatching_filter_cache,
 };
-use diesel::dsl::{
-    Eq, InnerJoin, InnerJoinOn, IntoBoxed, LeftJoin, Select, count, exists, not, sql,
-};
+use diesel::dsl::{Eq, InnerJoin, InnerJoinOn, IntoBoxed, LeftJoin, Select, count, exists, not, sql};
 use diesel::expression::{SqlLiteral, UncheckedBind};
 use diesel::pg::Pg;
 use diesel::sql_types::{Float, SmallInt};
 use diesel::{
-    ExpressionMethods, JoinOnDsl, PgConnection, QueryDsl, QueryResult, QueryableByName,
-    RunQueryDsl, TextExpressionMethods,
+    ExpressionMethods, JoinOnDsl, PgConnection, QueryDsl, QueryResult, QueryableByName, RunQueryDsl,
+    TextExpressionMethods,
 };
 use std::str::FromStr;
 use strum::{Display, EnumIter, EnumString, EnumTable, IntoStaticStr};
@@ -189,9 +185,7 @@ impl<'a> Builder<'a> for QueryBuilder<'a> {
                 Token::FavTime => apply_favorite_time_filter(conn, query, filter, state),
                 Token::FeatureTime => apply_feature_time_filter(conn, query, filter, state),
                 Token::CustomField => apply_custom_field_filter(conn, query, filter, state),
-                Token::Special => {
-                    apply_special_filter(conn, query, self.search.ctx.client, filter, state)
-                }
+                Token::Special => apply_special_filter(conn, query, self.search.ctx.client, filter, state),
             })?;
         if let Some(nonmatching) = nonmatching_posts {
             update_nonmatching_filter_cache!(conn, nonmatching, self.cache_state)?;
@@ -202,15 +196,10 @@ impl<'a> Builder<'a> for QueryBuilder<'a> {
         Ok(apply_cache_filters!(query, post::id, self.cache_state))
     }
 
-    fn get_ordered_ids(
-        &self,
-        conn: &mut PgConnection,
-        unsorted_query: BoxedQuery,
-    ) -> QueryResult<Vec<i64>> {
+    fn get_ordered_ids(&self, conn: &mut PgConnection, unsorted_query: BoxedQuery) -> QueryResult<Vec<i64>> {
         // If random sort specified, no other sorts matter
         if self.search.random_sort {
-            return apply_random_sort!(conn, self.search.ctx.client, unsorted_query, self.search)
-                .load(conn);
+            return apply_random_sort!(conn, self.search.ctx.client, unsorted_query, self.search).load(conn);
         }
 
         let default_sort = std::iter::once(ParsedSort {
@@ -301,19 +290,12 @@ impl<'a> QueryBuilder<'a> {
     }
 }
 
-type BoxedQuery = IntoBoxed<
-    'static,
-    LeftJoin<InnerJoin<Select<post::table, post::id>, post_statistics::table>, user::table>,
-    Pg,
->;
+type BoxedQuery =
+    IntoBoxed<'static, LeftJoin<InnerJoin<Select<post::table, post::id>, post_statistics::table>, user::table>, Pg>;
 
 type NonmatchingPostTags = IntoBoxed<
     'static,
-    InnerJoinOn<
-        Select<post_tag::table, post_tag::post_id>,
-        tag_name::table,
-        Eq<post_tag::tag_id, tag_name::tag_id>,
-    >,
+    InnerJoinOn<Select<post_tag::table, post_tag::post_id>, tag_name::table, Eq<post_tag::tag_id, tag_name::tag_id>>,
     Pg,
 >;
 
@@ -326,8 +308,7 @@ enum SpecialToken {
     Tumbleweed,
 }
 
-type Bind =
-    UncheckedBind<SqlLiteral<Float, UncheckedBind<SqlLiteral<Float>, post::width>>, post::height>;
+type Bind = UncheckedBind<SqlLiteral<Float, UncheckedBind<SqlLiteral<Float>, post::width>>, post::height>;
 
 /// Returns a SQL literal representing a post's aspect. This is used instead of
 /// `post::width / post::height` because it avoids integer truncation.
@@ -339,10 +320,7 @@ fn aspect_ratio() -> SqlLiteral<Float, Bind> {
         .sql(" AS REAL)")
 }
 
-fn apply_checksum_filter(
-    query: BoxedQuery,
-    filter: UnparsedFilter<Token>,
-) -> ApiResult<BoxedQuery> {
+fn apply_checksum_filter(query: BoxedQuery, filter: UnparsedFilter<Token>) -> ApiResult<BoxedQuery> {
     // Checksums can only be searched by exact value(s)
     let checksums: Vec<Checksum> = parse::values(filter.condition)?;
     Ok(if filter.negated {
@@ -354,9 +332,7 @@ fn apply_checksum_filter(
 
 fn apply_flag_filter(query: BoxedQuery, filter: UnparsedFilter<Token>) -> ApiResult<BoxedQuery> {
     let flags: Vec<PostFlag> = parse::values(filter.condition)?;
-    let value = flags
-        .into_iter()
-        .fold(PostFlags::new(), |value, flag| value | flag);
+    let value = flags.into_iter().fold(PostFlags::new(), |value, flag| value | flag);
     let bitwise_and = sql::<SmallInt>("")
         .bind(post::flags)
         .sql(" & ")
@@ -386,21 +362,13 @@ fn apply_tag_filter(
         // query to retrieve all posts that are excluded by the negative filters.
         let nonmatching = nonmatching_posts.take().unwrap_or(post_tags.distinct());
         let nonmatching = match parse::str_condition(filter.condition) {
-            StrCondition::Regular(Condition::Values(values)) => {
-                nonmatching.or_filter(tag_name::name.eq_any(values))
-            }
-            StrCondition::Regular(Condition::GreaterEq(value)) => {
-                nonmatching.or_filter(tag_name::name.ge(value))
-            }
-            StrCondition::Regular(Condition::LessEq(value)) => {
-                nonmatching.or_filter(tag_name::name.le(value))
-            }
+            StrCondition::Regular(Condition::Values(values)) => nonmatching.or_filter(tag_name::name.eq_any(values)),
+            StrCondition::Regular(Condition::GreaterEq(value)) => nonmatching.or_filter(tag_name::name.ge(value)),
+            StrCondition::Regular(Condition::LessEq(value)) => nonmatching.or_filter(tag_name::name.le(value)),
             StrCondition::Regular(Condition::Range(range)) => {
                 nonmatching.or_filter(tag_name::name.between(range.start, range.end))
             }
-            StrCondition::WildCard(pattern) => {
-                nonmatching.or_filter(search::lower(tag_name::name).like(pattern))
-            }
+            StrCondition::WildCard(pattern) => nonmatching.or_filter(search::lower(tag_name::name).like(pattern)),
         };
         nonmatching_posts.replace(nonmatching);
     } else {
@@ -485,8 +453,7 @@ fn apply_pool_filter_for_ids(
     if parse::condition::<i64>(filter.condition).is_ok() {
         let pool_posts = pool_post::table.select(pool_post::post_id).into_boxed();
         let pool_posts = apply_distinct_if_multivalued!(pool_posts, filter);
-        let filtered_posts =
-            apply_filter!(pool_posts, pool_post::pool_id, filter.unnegated(), i64)?;
+        let filtered_posts = apply_filter!(pool_posts, pool_post::pool_id, filter.unnegated(), i64)?;
         update_filter_cache!(conn, filtered_posts, pool_post::post_id, filter, state)?;
     } else {
         let pool_posts = pool_post::table
@@ -500,25 +467,17 @@ fn apply_pool_filter_for_ids(
     Ok(query)
 }
 
-fn resolve_pool_ids(
-    conn: &mut PgConnection,
-    filter: UnparsedFilter<Token>,
-) -> QueryResult<Vec<i64>> {
+fn resolve_pool_ids(conn: &mut PgConnection, filter: UnparsedFilter<Token>) -> QueryResult<Vec<i64>> {
     if let Ok(condition) = parse::condition::<i64>(filter.condition) {
         let pools = pool::table.select(pool::id).into_boxed();
         match condition {
             Condition::Values(values) => pools.filter(pool::id.eq_any(values)).load(conn),
             Condition::GreaterEq(value) => pools.filter(pool::id.ge(value)).load(conn),
             Condition::LessEq(value) => pools.filter(pool::id.le(value)).load(conn),
-            Condition::Range(range) => pools
-                .filter(pool::id.between(range.start, range.end))
-                .load(conn),
+            Condition::Range(range) => pools.filter(pool::id.between(range.start, range.end)).load(conn),
         }
     } else {
-        let pools = pool::table
-            .inner_join(pool_name::table)
-            .select(pool::id)
-            .into_boxed();
+        let pools = pool::table.inner_join(pool_name::table).select(pool::id).into_boxed();
         apply_str_filter!(pools, pool_name::name, filter.unnegated()).load(conn)
     }
 }
@@ -584,10 +543,7 @@ fn apply_note_text_filter(
     filter: UnparsedFilter<Token>,
     state: &mut CacheState,
 ) -> ApiResult<BoxedQuery> {
-    let post_notes = post_note::table
-        .select(post_note::post_id)
-        .distinct()
-        .into_boxed();
+    let post_notes = post_note::table.select(post_note::post_id).distinct().into_boxed();
     let filtered_posts = apply_str_filter!(post_notes, post_note::text, filter.unnegated());
     update_filter_cache!(conn, filtered_posts, post_note::post_id, filter, state)?;
     Ok(query)
@@ -599,10 +555,7 @@ fn apply_comment_time_filter(
     filter: UnparsedFilter<Token>,
     state: &mut CacheState,
 ) -> ApiResult<BoxedQuery> {
-    let comments = comment::table
-        .select(comment::post_id)
-        .distinct()
-        .into_boxed();
+    let comments = comment::table.select(comment::post_id).distinct().into_boxed();
     let filtered_posts = apply_time_filter!(comments, comment::creation_time, filter.unnegated())?;
     update_filter_cache!(conn, filtered_posts, comment::post_id, filter, state)?;
     Ok(query)
@@ -618,8 +571,7 @@ fn apply_favorite_time_filter(
         .select(post_favorite::post_id)
         .distinct()
         .into_boxed();
-    let filtered_posts =
-        apply_time_filter!(post_favorites, post_favorite::time, filter.unnegated())?;
+    let filtered_posts = apply_time_filter!(post_favorites, post_favorite::time, filter.unnegated())?;
     update_filter_cache!(conn, filtered_posts, post_favorite::post_id, filter, state)?;
     Ok(query)
 }
@@ -677,13 +629,7 @@ fn apply_special_filter(
                 .filter(post_statistics::comment_count.eq(0))
                 .group_by(post_statistics::post_id)
                 .having(count(post_score::post_id).eq(0));
-            Ok(update_filter_cache!(
-                conn,
-                filtered_posts,
-                post_statistics::post_id,
-                filter,
-                state
-            ))
+            Ok(update_filter_cache!(conn, filtered_posts, post_statistics::post_id, filter, state))
         }
     }??;
     Ok(query)
@@ -704,19 +650,14 @@ fn apply_custom_field_filter(
         .select(post_custom_field::post_id)
         .filter(custom_field::name.eq(name))
         .into_boxed();
-    let cf_posts = apply_condition!(
-        cf_posts,
-        post_custom_field::value,
-        filter.unnegated(),
-        condition
-    );
+    let cf_posts = apply_condition!(cf_posts, post_custom_field::value, filter.unnegated(), condition);
     let cf_posts = apply_distinct_if_multivalued!(cf_posts, filter);
     update_filter_cache!(conn, cf_posts, post_custom_field::post_id, filter, state)?;
     Ok(query)
 }
 
-fn inherited_launch_date()
--> diesel::expression::SqlLiteral<diesel::sql_types::Nullable<diesel::sql_types::Timestamptz>> {
+fn inherited_launch_date() -> diesel::expression::SqlLiteral<diesel::sql_types::Nullable<diesel::sql_types::Timestamptz>>
+{
     diesel::dsl::sql(
         "COALESCE((SELECT pool.launch_date FROM pool_post INNER JOIN pool ON pool.id = pool_post.pool_id WHERE pool_post.post_id = post.id AND pool.launch_date IS NOT NULL LIMIT 1), post.launch_date)",
     )

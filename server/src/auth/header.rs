@@ -52,19 +52,14 @@ pub struct AuthenticatedClient {
 
 /// Authentication can either be done by token-based authentication (recommended)
 /// or by sending password as plaintext.
-pub async fn authenticate_user(
-    state: &AppState,
-    auth: &str,
-) -> Result<AuthenticatedClient, AuthenticateError> {
-    let (auth_type, credentials) = auth.split_once(' ').ok_or(AuthenticateError::Auth(
-        AuthenticationError::MalformedCredentials,
-    ))?;
+pub async fn authenticate_user(state: &AppState, auth: &str) -> Result<AuthenticatedClient, AuthenticateError> {
+    let (auth_type, credentials) = auth
+        .split_once(' ')
+        .ok_or(AuthenticateError::Auth(AuthenticationError::MalformedCredentials))?;
     match auth_type {
         "Basic" => basic_access_authentication(state, credentials).await,
         "Token" => token_authentication(state, credentials).await,
-        _ => Err(AuthenticateError::Auth(
-            AuthenticationError::InvalidAuthType,
-        )),
+        _ => Err(AuthenticateError::Auth(AuthenticationError::InvalidAuthType)),
     }
 }
 
@@ -157,22 +152,15 @@ async fn basic_access_authentication(
             return Err(AuthenticateError::RateLimited { retry_after_secs });
         }
         record_failed_login(&username, window, Instant::now());
-        Err(AuthenticateError::Auth(
-            AuthenticationError::UsernamePasswordMismatch,
-        ))
+        Err(AuthenticateError::Auth(AuthenticationError::UsernamePasswordMismatch))
     }
 }
 
 /// Checks that the given `credentials` are of the form "username:token"
 /// and that the username/token combination is valid and non-expired.
-async fn token_authentication(
-    state: &AppState,
-    credentials: &str,
-) -> Result<AuthenticatedClient, AuthenticateError> {
-    let (username, unparsed_token) =
-        decode_credentials(credentials).map_err(AuthenticateError::Auth)?;
-    let token =
-        Uuid::parse_str(&unparsed_token).map_err(|err| AuthenticateError::Auth(err.into()))?;
+async fn token_authentication(state: &AppState, credentials: &str) -> Result<AuthenticatedClient, AuthenticateError> {
+    let (username, unparsed_token) = decode_credentials(credentials).map_err(AuthenticateError::Auth)?;
+    let token = Uuid::parse_str(&unparsed_token).map_err(|err| AuthenticateError::Auth(err.into()))?;
     let token_hash = hash_token_hex(token.as_bytes());
     let mut conn = state
         .connection_pool
@@ -180,27 +168,17 @@ async fn token_authentication(
         .await
         .map_err(|err| AuthenticateError::Auth(err.into()))?;
 
-    let (user_id, rank, enabled, expiration_time): (i64, UserRank, bool, Option<DateTime>) =
-        user_token::table
-            .inner_join(user::table)
-            .select((
-                user::id,
-                user::rank,
-                user_token::enabled,
-                user_token::expiration_time,
-            ))
-            .filter(user::name.eq(username))
-            .filter(user_token::token_hash.eq(token_hash.clone()))
-            .first(conn.as_mut())
-            .optional()
-            .map_err(|err| AuthenticateError::Auth(err.into()))?
-            .ok_or(AuthenticateError::Auth(
-                AuthenticationError::UsernameTokenMismatch,
-            ))?;
+    let (user_id, rank, enabled, expiration_time): (i64, UserRank, bool, Option<DateTime>) = user_token::table
+        .inner_join(user::table)
+        .select((user::id, user::rank, user_token::enabled, user_token::expiration_time))
+        .filter(user::name.eq(username))
+        .filter(user_token::token_hash.eq(token_hash.clone()))
+        .first(conn.as_mut())
+        .optional()
+        .map_err(|err| AuthenticateError::Auth(err.into()))?
+        .ok_or(AuthenticateError::Auth(AuthenticationError::UsernameTokenMismatch))?;
 
-    let expired = expiration_time
-        .as_ref()
-        .is_some_and(|&time| time <= DateTime::now());
+    let expired = expiration_time.as_ref().is_some_and(|&time| time <= DateTime::now());
     (enabled && !expired)
         .then_some(AuthenticatedClient {
             client: Client::new(Some(user_id), rank),
@@ -230,32 +208,18 @@ const MAX_RECORDED_USERNAME_LEN: usize = 64;
 /// Returns the number of seconds to wait when `username` has exceeded
 /// `max_failures` failed attempts within `window`, or `None` when the username
 /// may still attempt authentication.
-fn failed_login_retry_after(
-    username: &str,
-    max_failures: usize,
-    window: Duration,
-    now: Instant,
-) -> Option<u64> {
+fn failed_login_retry_after(username: &str, max_failures: usize, window: Duration, now: Instant) -> Option<u64> {
     let attempts = FAILED_LOGIN_ATTEMPTS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let cutoff = now.checked_sub(window).unwrap_or(now);
     let failures: Vec<Instant> = attempts
         .get(&username.to_lowercase())
-        .map(|times| {
-            times
-                .iter()
-                .copied()
-                .filter(|&time| time > cutoff)
-                .collect()
-        })
+        .map(|times| times.iter().copied().filter(|&time| time > cutoff).collect())
         .unwrap_or_default();
     (failures.len() >= max_failures).then(|| {
         let oldest = failures.iter().min().copied().unwrap_or(now);
-        (oldest + window)
-            .saturating_duration_since(now)
-            .as_secs()
-            .max(1)
+        (oldest + window).saturating_duration_since(now).as_secs().max(1)
     })
 }
 
@@ -310,48 +274,19 @@ mod test {
         // Failures below the limit are allowed.
         assert!(failed_login_retry_after(USERNAME, MAX_FAILURES, window, start).is_none());
         record_failed_login(USERNAME, window, start + Duration::from_millis(100));
-        assert!(
-            failed_login_retry_after(
-                USERNAME,
-                MAX_FAILURES,
-                window,
-                start + Duration::from_millis(200)
-            )
-            .is_none()
-        );
+        assert!(failed_login_retry_after(USERNAME, MAX_FAILURES, window, start + Duration::from_millis(200)).is_none());
 
         // Reaching the limit denies further attempts and reports a retry delay.
         record_failed_login(USERNAME, window, start + Duration::from_millis(300));
-        let retry_after = failed_login_retry_after(
-            USERNAME,
-            MAX_FAILURES,
-            window,
-            start + Duration::from_millis(400),
-        );
+        let retry_after = failed_login_retry_after(USERNAME, MAX_FAILURES, window, start + Duration::from_millis(400));
         assert!(retry_after.is_some_and(|secs| secs >= 1));
 
         // Once the window has passed, the username is allowed again.
-        assert!(
-            failed_login_retry_after(
-                USERNAME,
-                MAX_FAILURES,
-                window,
-                start + Duration::from_secs(2)
-            )
-            .is_none()
-        );
+        assert!(failed_login_retry_after(USERNAME, MAX_FAILURES, window, start + Duration::from_secs(2)).is_none());
 
         // A successful login clears the failure history.
         record_failed_login(USERNAME, window, start + Duration::from_secs(3));
         clear_failed_logins(USERNAME);
-        assert!(
-            failed_login_retry_after(
-                USERNAME,
-                MAX_FAILURES,
-                window,
-                start + Duration::from_secs(4)
-            )
-            .is_none()
-        );
+        assert!(failed_login_retry_after(USERNAME, MAX_FAILURES, window, start + Duration::from_secs(4)).is_none());
     }
 }

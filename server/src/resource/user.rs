@@ -10,10 +10,7 @@ use crate::string::SmallString;
 use crate::time::DateTime;
 use crate::user_stats;
 use diesel::dsl::count_star;
-use diesel::{
-    BelongingToDsl, ExpressionMethods, Identifiable, PgConnection, QueryDsl, QueryResult,
-    RunQueryDsl,
-};
+use diesel::{BelongingToDsl, ExpressionMethods, Identifiable, PgConnection, QueryDsl, QueryResult, RunQueryDsl};
 use serde::Serialize;
 use serde_with::skip_serializing_none;
 use server_macros::non_nullable_options;
@@ -142,21 +139,12 @@ impl UserInfo {
         use crate::schema::user_statistics::dsl::*;
 
         let f = Batcher::new(fields, users.len());
-        let mut comment_counts = f.exec(Field::CommentCount, || {
-            user_stats!(conn, &users, comment_count)
-        })?;
-        let mut upload_counts = f.exec(Field::UploadedPostCount, || {
-            user_stats!(conn, &users, upload_count)
-        })?;
-        let mut like_counts = f.exec(Field::LikedPostCount, || {
-            get_ratings(conn, &users, Score::Like, visibility)
-        })?;
-        let mut dislike_counts = f.exec(Field::DislikedPostCount, || {
-            get_ratings(conn, &users, Score::Dislike, visibility)
-        })?;
-        let mut favorite_counts = f.exec(Field::FavoritePostCount, || {
-            user_stats!(conn, &users, favorite_count)
-        })?;
+        let mut comment_counts = f.exec(Field::CommentCount, || user_stats!(conn, &users, comment_count))?;
+        let mut upload_counts = f.exec(Field::UploadedPostCount, || user_stats!(conn, &users, upload_count))?;
+        let mut like_counts = f.exec(Field::LikedPostCount, || get_ratings(conn, &users, Score::Like, visibility))?;
+        let mut dislike_counts =
+            f.exec(Field::DislikedPostCount, || get_ratings(conn, &users, Score::Dislike, visibility))?;
+        let mut favorite_counts = f.exec(Field::FavoritePostCount, || user_stats!(conn, &users, favorite_count))?;
 
         let mut results = users
             .into_iter()

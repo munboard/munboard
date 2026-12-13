@@ -11,10 +11,7 @@ use crate::schema::{tag, tag_category};
 use crate::string::SmallString;
 use crate::time::DateTime;
 use crate::{api, snapshot};
-use diesel::{
-    ExpressionMethods, Insertable, OptionalExtension, PgConnection, QueryDsl, RunQueryDsl,
-    SaveChangesDsl,
-};
+use diesel::{ExpressionMethods, Insertable, OptionalExtension, PgConnection, QueryDsl, RunQueryDsl, SaveChangesDsl};
 use regex::Regex;
 use serde::Deserialize;
 use std::sync::LazyLock;
@@ -22,8 +19,7 @@ use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-static COLOR_HEX_REGEX: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^#[0-9a-fA-F]{6}$").unwrap());
+static COLOR_HEX_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^#[0-9a-fA-F]{6}$").unwrap());
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -127,10 +123,7 @@ async fn create(
     ctx.verify_privilege(Action::TagCategoryCreate)?;
     api::verify_matches_regex(&ctx.config, &body.name, RegexType::TagCategory)?;
     if !body.color.is_empty() && !COLOR_HEX_REGEX.is_match(&body.color) {
-        return Err(ApiError::ExpressionFailsRegex(
-            SmallString::new(&*body.color),
-            RegexType::TagCategory,
-        ));
+        return Err(ApiError::ExpressionFailsRegex(SmallString::new(&*body.color), RegexType::TagCategory));
     }
 
     let category = connection_pool
@@ -221,25 +214,15 @@ async fn update(
             if let Some(color) = &body.color {
                 ctx.verify_privilege(Action::TagCategoryEditColor)?;
                 if !color.is_empty() && !COLOR_HEX_REGEX.is_match(color) {
-                    return Err(ApiError::ExpressionFailsRegex(
-                        SmallString::new(&**color),
-                        RegexType::TagCategory,
-                    ));
+                    return Err(ApiError::ExpressionFailsRegex(SmallString::new(&**color), RegexType::TagCategory));
                 }
                 new_category.color = color.clone();
             }
 
             new_category.last_edit_time = DateTime::now();
-            let saved_category: TagCategory = error::map_unique_violation(
-                new_category.save_changes(conn),
-                ResourceProperty::TagCategoryName,
-            )?;
-            snapshot::tag_category::modification_snapshot(
-                conn,
-                ctx.client,
-                &old_category,
-                &new_category,
-            )?;
+            let saved_category: TagCategory =
+                error::map_unique_violation(new_category.save_changes(conn), ResourceProperty::TagCategoryName)?;
+            snapshot::tag_category::modification_snapshot(conn, ctx.client, &old_category, &new_category)?;
             Ok::<_, ApiError>(saved_category)
         })
         .await?;
@@ -281,9 +264,8 @@ async fn set_default(
                 .first(conn)
                 .optional()?
                 .ok_or(ApiError::NotFound(ResourceType::TagCategory))?;
-            let mut old_default_category: TagCategory = tag_category::table
-                .filter(TagCategory::default())
-                .first(conn)?;
+            let mut old_default_category: TagCategory =
+                tag_category::table.filter(TagCategory::default()).first(conn)?;
 
             let defaulted_tags: Vec<i64> = diesel::update(tag::table)
                 .filter(tag::category_id.eq(category.id))
@@ -371,11 +353,7 @@ async fn delete(
         .await
 }
 
-fn verify_visibility(
-    conn: &mut PgConnection,
-    ctx: &Context,
-    category_name: &SmallString,
-) -> ApiResult<TagCategory> {
+fn verify_visibility(conn: &mut PgConnection, ctx: &Context, category_name: &SmallString) -> ApiResult<TagCategory> {
     if ctx.client.rank == UserRank::Anonymous
         && ctx
             .config
@@ -410,11 +388,7 @@ mod test {
     #[tokio::test]
     #[parallel]
     async fn list() -> ApiResult<()> {
-        verify_response(
-            &format!("GET /tag-categories/?{FIELDS}"),
-            "tag_category/list",
-        )
-        .await
+        verify_response(&format!("GET /tag-categories/?{FIELDS}"), "tag_category/list").await
     }
 
     #[tokio::test]
@@ -431,11 +405,7 @@ mod test {
         let mut conn = get_connection()?;
         let last_edit_time = get_last_edit_time(&mut conn)?;
 
-        verify_response(
-            &format!("GET /tag-category/{NAME}/?{FIELDS}"),
-            "tag_category/get",
-        )
-        .await?;
+        verify_response(&format!("GET /tag-category/{NAME}/?{FIELDS}"), "tag_category/get").await?;
 
         let new_last_edit_time = get_last_edit_time(&mut conn)?;
         assert_eq!(new_last_edit_time, last_edit_time);
@@ -448,11 +418,7 @@ mod test {
         let mut conn = get_connection()?;
         let category_count: i64 = tag_category::table.count().first(&mut conn)?;
 
-        verify_response(
-            &format!("POST /tag-categories/?{FIELDS}"),
-            "tag_category/create",
-        )
-        .await?;
+        verify_response(&format!("POST /tag-categories/?{FIELDS}"), "tag_category/create").await?;
 
         let category_name: String = tag_category::table
             .select(tag_category::name)
@@ -468,11 +434,7 @@ mod test {
         assert_eq!(new_category_count, category_count + 1);
         assert_eq!(usage_count, 0);
 
-        verify_response(
-            &format!("DELETE /tag-category/{category_name}"),
-            "tag_category/delete",
-        )
-        .await?;
+        verify_response(&format!("DELETE /tag-category/{category_name}"), "tag_category/delete").await?;
 
         let new_category_count: i64 = tag_category::table.count().first(&mut conn)?;
         assert_eq!(new_category_count, category_count);
@@ -489,11 +451,7 @@ mod test {
             .filter(tag_category::name.eq(NAME))
             .first(&mut conn)?;
 
-        verify_response(
-            &format!("PUT /tag-category/{NAME}/?{FIELDS}"),
-            "tag_category/edit",
-        )
-        .await?;
+        verify_response(&format!("PUT /tag-category/{NAME}/?{FIELDS}"), "tag_category/edit").await?;
 
         let updated_category: TagCategory = tag_category::table
             .filter(tag_category::id.eq(category.id))
@@ -503,11 +461,7 @@ mod test {
         assert!(updated_category.last_edit_time > category.last_edit_time);
 
         let new_name = updated_category.name;
-        verify_response(
-            &format!("PUT /tag-category/{new_name}/?{FIELDS}"),
-            "tag_category/edit_restore",
-        )
-        .await
+        verify_response(&format!("PUT /tag-category/{new_name}/?{FIELDS}"), "tag_category/edit_restore").await
     }
 
     #[tokio::test]
@@ -522,21 +476,14 @@ mod test {
             Ok(category_id == 0)
         };
 
-        verify_response(
-            &format!("PUT /tag-category/{NAME}/default/?{FIELDS}"),
-            "tag_category/set_default",
-        )
-        .await?;
+        verify_response(&format!("PUT /tag-category/{NAME}/default/?{FIELDS}"), "tag_category/set_default").await?;
 
         let mut conn = get_connection()?;
         let default = is_default(&mut conn)?;
         assert!(default);
 
-        verify_response(
-            &format!("PUT /tag-category/default/default/?{FIELDS}"),
-            "tag_category/restore_default",
-        )
-        .await?;
+        verify_response(&format!("PUT /tag-category/default/default/?{FIELDS}"), "tag_category/restore_default")
+            .await?;
 
         let default = is_default(&mut conn)?;
         assert!(!default);
@@ -552,12 +499,8 @@ mod test {
             "tag_category/list_with_preferences",
         )
         .await?;
-        verify_response_with_user(
-            UserRank::Anonymous,
-            "GET /tag-category/meta",
-            "tag_category/get_with_preferences",
-        )
-        .await
+        verify_response_with_user(UserRank::Anonymous, "GET /tag-category/meta", "tag_category/get_with_preferences")
+            .await
     }
 
     #[tokio::test]
@@ -565,32 +508,16 @@ mod test {
     async fn error() -> ApiResult<()> {
         verify_response("GET /tag-category/none", "tag_category/get_nonexistent").await?;
         verify_response("PUT /tag-category/none", "tag_category/edit_nonexistent").await?;
-        verify_response(
-            "PUT /tag-category/none/default",
-            "tag_category/default_nonexistent",
-        )
-        .await?;
-        verify_response(
-            "DELETE /tag-category/none",
-            "tag_category/delete_nonexistent",
-        )
-        .await?;
+        verify_response("PUT /tag-category/none/default", "tag_category/default_nonexistent").await?;
+        verify_response("DELETE /tag-category/none", "tag_category/delete_nonexistent").await?;
 
         verify_response("POST /tag-categories", "tag_category/create_invalid").await?;
         verify_response("POST /tag-categories", "tag_category/create_name_clash").await?;
         verify_response("POST /tag-categories", "tag_category/create_invalid_color").await?;
         verify_response("PUT /tag-category/default", "tag_category/edit_invalid").await?;
         verify_response("PUT /tag-category/default", "tag_category/edit_name_clash").await?;
-        verify_response(
-            "PUT /tag-category/default",
-            "tag_category/edit_invalid_color",
-        )
-        .await?;
-        verify_response(
-            "DELETE /tag-category/default",
-            "tag_category/delete_default",
-        )
-        .await?;
+        verify_response("PUT /tag-category/default", "tag_category/edit_invalid_color").await?;
+        verify_response("DELETE /tag-category/default", "tag_category/delete_default").await?;
 
         reset_sequence(ResourceType::PoolCategory)?;
         Ok(())

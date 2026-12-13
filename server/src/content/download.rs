@@ -16,16 +16,16 @@ use url::Url;
 fn is_private_ipv4(ip: Ipv4Addr) -> bool {
     let octets = ip.octets();
     match (octets[0], octets[1], octets[2]) {
-        (0, _, _) => true,     // 0.0.0.0/8, including the unspecified/broadcast address
-        (10, _, _) => true,    // 10.0.0.0/8
-        (127, _, _) => true,   // 127.0.0.0/8 loopback
-        (169, 254, _) => true, // 169.254.0.0/16 link-local
-        (172, 16..=31, _) => true, // 172.16.0.0/12
-        (192, 168, _) => true, // 192.168.0.0/16
+        (0, _, _) => true,          // 0.0.0.0/8, including the unspecified/broadcast address
+        (10, _, _) => true,         // 10.0.0.0/8
+        (127, _, _) => true,        // 127.0.0.0/8 loopback
+        (169, 254, _) => true,      // 169.254.0.0/16 link-local
+        (172, 16..=31, _) => true,  // 172.16.0.0/12
+        (192, 168, _) => true,      // 192.168.0.0/16
         (100, 64..=127, _) => true, // 100.64.0.0/10 CGNAT
-        (192, 0, 0) => true,   // 192.0.0.0/24
-        (198, 18..=19, _) => true, // 198.18.0.0/15 benchmarking
-        (224..=239, _, _) => true, // 224.0.0.0/4 multicast
+        (192, 0, 0) => true,        // 192.0.0.0/24
+        (198, 18..=19, _) => true,  // 198.18.0.0/15 benchmarking
+        (224..=239, _, _) => true,  // 224.0.0.0/4 multicast
         _ => false,
     }
 }
@@ -71,8 +71,7 @@ async fn validate_url(url: &Url) -> ApiResult<Vec<SocketAddr>> {
 pub async fn from_url(config: &Config, url: Url) -> ApiResult<UploadToken> {
     const MAX_REDIRECTS: usize = 10;
     // Some websites expect a user-agent
-    const FAKE_USER_AGENT: &str =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:135.0) Gecko/20100101 Firefox/135.0";
+    const FAKE_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:135.0) Gecko/20100101 Firefox/135.0";
 
     let mut referer: Option<HeaderValue> = None;
     let mut url = url;
@@ -100,11 +99,7 @@ pub async fn from_url(config: &Config, url: Url) -> ApiResult<UploadToken> {
             continue;
         }
         if response.status().is_redirection() {
-            let location = response
-                .headers()
-                .get(LOCATION)
-                .ok_or(ApiError::BlockedUrl)?
-                .to_str()?;
+            let location = response.headers().get(LOCATION).ok_or(ApiError::BlockedUrl)?.to_str()?;
             url = url.join(location).map_err(|_| ApiError::BlockedUrl)?;
             continue;
         }

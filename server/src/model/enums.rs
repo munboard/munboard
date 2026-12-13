@@ -34,18 +34,7 @@ pub struct ParseMimeTypeError(String);
 pub struct FromRatingError;
 
 #[derive(
-    Debug,
-    Default,
-    Clone,
-    Copy,
-    PartialEq,
-    Eq,
-    FromRepr,
-    AsExpression,
-    FromSqlRow,
-    Serialize,
-    Deserialize,
-    ToSchema,
+    Debug, Default, Clone, Copy, PartialEq, Eq, FromRepr, AsExpression, FromSqlRow, Serialize, Deserialize, ToSchema,
 )]
 #[serde(rename_all = "lowercase")]
 #[diesel(sql_type = SmallInt)]
@@ -71,18 +60,7 @@ impl FromSql<SmallInt, Pg> for AvatarStyle {
 }
 
 #[derive(
-    Debug,
-    Clone,
-    Copy,
-    PartialEq,
-    Eq,
-    EnumString,
-    FromRepr,
-    AsExpression,
-    FromSqlRow,
-    Serialize,
-    Deserialize,
-    ToSchema,
+    Debug, Clone, Copy, PartialEq, Eq, EnumString, FromRepr, AsExpression, FromSqlRow, Serialize, Deserialize, ToSchema,
 )]
 #[serde(rename_all = "lowercase")]
 #[strum(serialize_all = "lowercase")]
@@ -109,19 +87,7 @@ impl FromSql<SmallInt, Pg> for PostType {
     }
 }
 
-#[derive(
-    Debug,
-    Display,
-    Copy,
-    Clone,
-    PartialEq,
-    Eq,
-    FromRepr,
-    AsExpression,
-    FromSqlRow,
-    Serialize,
-    ToSchema,
-)]
+#[derive(Debug, Display, Copy, Clone, PartialEq, Eq, FromRepr, AsExpression, FromSqlRow, Serialize, ToSchema)]
 #[diesel(sql_type = SmallInt)]
 #[repr(i16)]
 pub enum MimeType {
@@ -264,9 +230,7 @@ impl FromSql<SmallInt, Pg> for PostSafety {
     }
 }
 
-#[derive(
-    Clone, Copy, EnumCount, EnumIter, EnumString, FromRepr, IntoStaticStr, Deserialize, ToSchema,
-)]
+#[derive(Clone, Copy, EnumCount, EnumIter, EnumString, FromRepr, IntoStaticStr, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 #[strum(serialize_all = "lowercase")]
 pub enum PostFlag {
@@ -464,19 +428,7 @@ impl FromSql<SmallInt, Pg> for Score {
     }
 }
 
-#[derive(
-    Debug,
-    Clone,
-    Copy,
-    PartialEq,
-    Eq,
-    EnumString,
-    FromRepr,
-    AsExpression,
-    FromSqlRow,
-    Serialize,
-    ToSchema,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, EnumString, FromRepr, AsExpression, FromSqlRow, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[diesel(sql_type = SmallInt)]
 #[repr(i16)]
@@ -497,24 +449,12 @@ impl ToSql<SmallInt, Pg> for ResourceOperation {
 impl FromSql<SmallInt, Pg> for ResourceOperation {
     fn from_sql(value: PgValue<'_>) -> deserialize::Result<Self> {
         let database_value = i16::from_sql(value)?;
-        ResourceOperation::from_repr(database_value)
-            .ok_or("Failed to deserialize resource operation".into())
+        ResourceOperation::from_repr(database_value).ok_or("Failed to deserialize resource operation".into())
     }
 }
 
 #[derive(
-    Debug,
-    Display,
-    Clone,
-    Copy,
-    PartialEq,
-    Eq,
-    EnumString,
-    FromRepr,
-    AsExpression,
-    FromSqlRow,
-    Serialize,
-    ToSchema,
+    Debug, Display, Clone, Copy, PartialEq, Eq, EnumString, FromRepr, AsExpression, FromSqlRow, Serialize, ToSchema,
 )]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]

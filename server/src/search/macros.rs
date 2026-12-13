@@ -18,22 +18,17 @@ macro_rules! apply_time_filter {
             let condition = match condition {
                 $crate::search::Condition::Values(times) => {
                     type TimeRange = diesel::pg::sql_types::Range<diesel::sql_types::Timestamptz>;
-                    let expression =
-                        diesel::dsl::sql::<diesel::sql_types::Bool>("tstzmultirange(VARIADIC ")
-                            .bind::<diesel::sql_types::Array<TimeRange>, _>(times)
-                            .sql(") @> ")
-                            .bind($expression);
+                    let expression = diesel::dsl::sql::<diesel::sql_types::Bool>("tstzmultirange(VARIADIC ")
+                        .bind::<diesel::sql_types::Array<TimeRange>, _>(times)
+                        .sql(") @> ")
+                        .bind($expression);
                     return match $filter.negated {
                         true => $query.filter(diesel::dsl::not(expression)),
                         false => $query.filter(expression),
                     };
                 }
-                $crate::search::Condition::GreaterEq(time) => {
-                    $crate::search::Condition::GreaterEq(time.start)
-                }
-                $crate::search::Condition::LessEq(time) => {
-                    $crate::search::Condition::LessEq(time.start)
-                }
+                $crate::search::Condition::GreaterEq(time) => $crate::search::Condition::GreaterEq(time.start),
+                $crate::search::Condition::LessEq(time) => $crate::search::Condition::LessEq(time.start),
                 $crate::search::Condition::Range(range) => {
                     $crate::search::Condition::Range(range.start.start..range.end.end)
                 }
@@ -93,10 +88,8 @@ macro_rules! update_matching_filter_cache {
                     .execute($conn)
             } else {
                 $state.has_matching = true;
-                diesel::sql_query(
-                    "CREATE TEMP TABLE matching (id BIGINT PRIMARY KEY) ON COMMIT DROP",
-                )
-                .execute($conn)?;
+                diesel::sql_query("CREATE TEMP TABLE matching (id BIGINT PRIMARY KEY) ON COMMIT DROP")
+                    .execute($conn)?;
 
                 // Insert instead of intersecting for first positive filter
                 diesel::insert_into($crate::search::temp::matching::table)
@@ -124,10 +117,8 @@ macro_rules! update_nonmatching_filter_cache {
                 insert_statement.on_conflict_do_nothing().execute($conn)
             } else {
                 $state.has_nonmatching = true;
-                diesel::sql_query(
-                    "CREATE TEMP TABLE nonmatching (id BIGINT PRIMARY KEY) ON COMMIT DROP",
-                )
-                .execute($conn)?;
+                diesel::sql_query("CREATE TEMP TABLE nonmatching (id BIGINT PRIMARY KEY) ON COMMIT DROP")
+                    .execute($conn)?;
 
                 insert_statement.execute($conn)
             }
@@ -222,9 +213,7 @@ macro_rules! apply_condition {
     ($query:expr, $expression:expr, $filter:expr, $condition:expr) => {
         if $filter.negated {
             match $condition {
-                $crate::search::Condition::Values(values) => {
-                    $query.filter($expression.ne_all(values))
-                }
+                $crate::search::Condition::Values(values) => $query.filter($expression.ne_all(values)),
                 $crate::search::Condition::GreaterEq(value) => $query.filter($expression.lt(value)),
                 $crate::search::Condition::LessEq(value) => $query.filter($expression.gt(value)),
                 $crate::search::Condition::Range(range) => {
@@ -233,14 +222,10 @@ macro_rules! apply_condition {
             }
         } else {
             match $condition {
-                $crate::search::Condition::Values(values) => {
-                    $query.filter($expression.eq_any(values))
-                }
+                $crate::search::Condition::Values(values) => $query.filter($expression.eq_any(values)),
                 $crate::search::Condition::GreaterEq(value) => $query.filter($expression.ge(value)),
                 $crate::search::Condition::LessEq(value) => $query.filter($expression.le(value)),
-                $crate::search::Condition::Range(range) => {
-                    $query.filter($expression.between(range.start, range.end))
-                }
+                $crate::search::Condition::Range(range) => $query.filter($expression.between(range.start, range.end)),
             }
         }
     };

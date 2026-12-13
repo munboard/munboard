@@ -9,10 +9,7 @@ use crate::resource::user::MicroUser;
 use crate::schema::{comment, comment_score, comment_statistics, user};
 use crate::string::{LargeString, SmallString};
 use crate::time::DateTime;
-use diesel::{
-    BelongingToDsl, ExpressionMethods, Identifiable, PgConnection, QueryDsl, QueryResult,
-    RunQueryDsl,
-};
+use diesel::{BelongingToDsl, ExpressionMethods, Identifiable, PgConnection, QueryDsl, QueryResult, RunQueryDsl};
 use serde::Serialize;
 use serde_with::skip_serializing_none;
 use server_macros::non_nullable_options;
@@ -67,12 +64,7 @@ pub struct CommentInfo {
 }
 
 impl CommentInfo {
-    pub fn new(
-        conn: &mut PgConnection,
-        ctx: &Context,
-        comment: Comment,
-        fields: Mask<Field>,
-    ) -> QueryResult<Self> {
+    pub fn new(conn: &mut PgConnection, ctx: &Context, comment: Comment, fields: Mask<Field>) -> QueryResult<Self> {
         Self::new_batch(conn, ctx, vec![comment], fields).map(resource::single)
     }
 
@@ -94,9 +86,7 @@ impl CommentInfo {
         let f = Batcher::new(fields, comments.len());
         let mut owners = f.exec(Field::User, || get_owners(conn, &ctx.config, &comments))?;
         let mut scores = f.exec(Field::Score, || get_scores(conn, &comments))?;
-        let mut own_scores = f.exec(Field::OwnScore, || {
-            get_own_scores(conn, ctx.client, &comments)
-        })?;
+        let mut own_scores = f.exec(Field::OwnScore, || get_own_scores(conn, ctx.client, &comments))?;
 
         let mut results = comments
             .into_iter()
@@ -123,19 +113,13 @@ impl CommentInfo {
         comment_ids: &[i64],
         fields: Mask<Field>,
     ) -> QueryResult<Vec<Self>> {
-        let unordered_comments = comment::table
-            .filter(comment::id.eq_any(comment_ids))
-            .load(conn)?;
+        let unordered_comments = comment::table.filter(comment::id.eq_any(comment_ids)).load(conn)?;
         let comments = resource::order_as(unordered_comments, comment_ids);
         Self::new_batch(conn, ctx, comments, fields)
     }
 }
 
-fn get_owners(
-    conn: &mut PgConnection,
-    config: &Config,
-    comments: &[Comment],
-) -> QueryResult<Vec<Option<MicroUser>>> {
+fn get_owners(conn: &mut PgConnection, config: &Config, comments: &[Comment]) -> QueryResult<Vec<Option<MicroUser>>> {
     let comment_ids: Vec<_> = comments.iter().map(Identifiable::id).copied().collect();
     comment::table
         .filter(comment::id.eq_any(&comment_ids))
@@ -146,9 +130,7 @@ fn get_owners(
             resource::order_like(comment_info, comments, |&(id, ..)| id)
                 .into_iter()
                 .map(|comment_owner| {
-                    comment_owner.map(|(_, username, avatar_style)| {
-                        MicroUser::new(config, username, avatar_style)
-                    })
+                    comment_owner.map(|(_, username, avatar_style)| MicroUser::new(config, username, avatar_style))
                 })
                 .collect()
         })
@@ -168,11 +150,7 @@ fn get_scores(conn: &mut PgConnection, comments: &[Comment]) -> QueryResult<Vec<
         })
 }
 
-fn get_own_scores(
-    conn: &mut PgConnection,
-    client: Client,
-    comments: &[Comment],
-) -> QueryResult<Vec<Rating>> {
+fn get_own_scores(conn: &mut PgConnection, client: Client, comments: &[Comment]) -> QueryResult<Vec<Rating>> {
     if let Some(client_id) = client.id {
         CommentScore::belonging_to(comments)
             .filter(comment_score::user_id.eq(client_id))
@@ -180,11 +158,7 @@ fn get_own_scores(
             .map(|client_scores| {
                 resource::order_like(client_scores, comments, |score| score.comment_id)
                     .into_iter()
-                    .map(|client_score| {
-                        client_score
-                            .map(|score| Rating::from(score.score))
-                            .unwrap_or_default()
-                    })
+                    .map(|client_score| client_score.map(|score| Rating::from(score.score)).unwrap_or_default())
                     .collect()
             })
     } else {

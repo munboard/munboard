@@ -3,7 +3,8 @@ use argon2::password_hash::{Error, PasswordHash, PasswordHasher, PasswordVerifie
 use argon2::{Algorithm, Params, Version};
 use argon2::{Argon2, Error as ArgonError};
 
-pub const DUMMY_PASSWORD_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+pub const DUMMY_PASSWORD_HASH: &str =
+    "$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
 /// Takes a plaintext `password` and hashes it using a cryptographically secure,
 /// memory-hard hash: Argon2id. A randomly generated `salt` is mixed in with the
@@ -15,11 +16,7 @@ pub fn hash_password(config: &Config, password: &str, salt: &SaltString) -> Resu
 }
 
 /// Returns [`Ok`] if the given `password_hash` and `password` match.
-pub fn is_valid_password(
-    config: &Config,
-    password_hash: &str,
-    password: &str,
-) -> Result<(), Error> {
+pub fn is_valid_password(config: &Config, password_hash: &str, password: &str) -> Result<(), Error> {
     let argon_context = create_argon_context(config)?;
     PasswordHash::new(password_hash)
         .and_then(|parsed_hash| argon_context.verify_password(password.as_bytes(), &parsed_hash))

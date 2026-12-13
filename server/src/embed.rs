@@ -36,8 +36,7 @@ const PAGE_TEMPLATE: &str = include_str!("embed/page.html");
 /// Matches the original URI of the requested page, capturing any subdirectory
 /// prefix so relative asset links keep working when the SPA is served from a
 /// subpath (e.g. `/booru/post/123`).
-static ORIGINAL_URI_REGEX: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(.+?)/post/[0-9]+/?$").unwrap());
+static ORIGINAL_URI_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(.+?)/post/[0-9]+/?$").unwrap());
 
 /// Returns a router serving `OpenGraph` embed pages. This is a plain axum router,
 /// not part of the `OpenAPI` JSON API router, because it responds with HTML.
@@ -65,11 +64,7 @@ type PostEmbedRow = (
 /// Maximum number of tag names rendered in a single `{tags}` placeholder slot.
 const MAX_TAGS_PER_SLOT: usize = 10;
 
-async fn post_page(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Path(post_id): Path<i64>,
-) -> Response {
+async fn post_page(State(state): State<AppState>, headers: HeaderMap, Path(post_id): Path<i64>) -> Response {
     let site_name: &str = &state.config.public_info.name;
 
     // Serve a plain page when embeds are disabled so browsers still work.
@@ -127,38 +122,26 @@ async fn post_page(
         }
     };
 
-    let ctx = state
-        .clone()
-        .make_context(AuthClient::new(None, UserRank::Anonymous));
-    let hidden =
-        if let Some(hidden_posts) = preferences::hidden_posts(&ctx, post_statistics::post_id) {
-            let post_lookup = hidden_posts.filter(post_statistics::post_id.eq(post_id));
-            match diesel::select(exists(post_lookup)).first(conn.as_mut()) {
-                Ok(hidden) => hidden,
-                Err(err) => {
-                    error!(?err, "Failed to check post visibility");
-                    return server_error();
-                }
+    let ctx = state.clone().make_context(AuthClient::new(None, UserRank::Anonymous));
+    let hidden = if let Some(hidden_posts) = preferences::hidden_posts(&ctx, post_statistics::post_id) {
+        let post_lookup = hidden_posts.filter(post_statistics::post_id.eq(post_id));
+        match diesel::select(exists(post_lookup)).first(conn.as_mut()) {
+            Ok(hidden) => hidden,
+            Err(err) => {
+                error!(?err, "Failed to check post visibility");
+                return server_error();
             }
-        } else {
-            false
-        };
+        }
+    } else {
+        false
+    };
 
     let hidden_data = EmbedData::minimal(site_name.to_string(), id);
     let hidden_title = render_template(&state.config.embed.title, &hidden_data);
 
     let (og_tags, page_title) = if hidden {
         let site_name_slot = render_template(&state.config.embed.site_name, &hidden_data);
-        (
-            minimal_tags(
-                &state.config,
-                id,
-                &site_base,
-                &hidden_title,
-                &site_name_slot,
-            ),
-            hidden_title,
-        )
+        (minimal_tags(&state.config, id, &site_base, &hidden_title, &site_name_slot), hidden_title)
     } else {
         let requirements = TemplateRequirements::from_templates(&[
             &state.config.embed.site_name,
@@ -203,12 +186,7 @@ async fn post_page(
         );
         (og_tags, title)
     };
-    html_page(build_page(
-        &page_title,
-        &og_tags,
-        &base_href(&headers),
-        &icon_link,
-    ))
+    html_page(build_page(&page_title, &og_tags, &base_href(&headers), &icon_link))
 }
 
 /// Escapes `value` for inclusion in the embed page: the standard HTML entities
@@ -236,45 +214,18 @@ fn full_tags(
     let og_url = absolute_url(site_base, &format!("post/{post_id}"));
 
     let mut tags = vec![
-        format!(
-            "<meta name=\"description\" content=\"{}\"/>",
-            encode_html(description)
-        ),
-        format!(
-            "<meta property=\"og:site_name\" content=\"{}\"/>",
-            encode_html(site_name_slot)
-        ),
-        format!(
-            "<meta property=\"og:title\" content=\"{}\"/>",
-            encode_html(title)
-        ),
-        format!(
-            "<meta property=\"og:description\" content=\"{}\"/>",
-            encode_html(description)
-        ),
-        format!(
-            "<meta property=\"og:url\" content=\"{}\"/>",
-            encode_html(&og_url)
-        ),
-        format!(
-            "<link rel=\"canonical\" href=\"{}\"/>",
-            encode_html(&og_url)
-        ),
+        format!("<meta name=\"description\" content=\"{}\"/>", encode_html(description)),
+        format!("<meta property=\"og:site_name\" content=\"{}\"/>", encode_html(site_name_slot)),
+        format!("<meta property=\"og:title\" content=\"{}\"/>", encode_html(title)),
+        format!("<meta property=\"og:description\" content=\"{}\"/>", encode_html(description)),
+        format!("<meta property=\"og:url\" content=\"{}\"/>", encode_html(&og_url)),
+        format!("<link rel=\"canonical\" href=\"{}\"/>", encode_html(&og_url)),
     ];
     if config.embed.include_post_id_meta {
-        tags.push(format!(
-            "<meta name=\"post-id\" content=\"{}\"/>",
-            encode_html(&post_id.to_string())
-        ));
+        tags.push(format!("<meta name=\"post-id\" content=\"{}\"/>", encode_html(&post_id.to_string())));
     }
-    tags.push(format!(
-        "<meta name=\"twitter:title\" content=\"{}\"/>",
-        encode_html(title)
-    ));
-    tags.push(format!(
-        "<meta name=\"twitter:description\" content=\"{}\"/>",
-        encode_html(description)
-    ));
+    tags.push(format!("<meta name=\"twitter:title\" content=\"{}\"/>", encode_html(title)));
+    tags.push(format!("<meta name=\"twitter:description\" content=\"{}\"/>", encode_html(description)));
 
     if safety == PostSafety::Unsafe && config.embed.show_rating {
         tags.push("<meta name=\"rating\" content=\"adult\"/>".to_string());
@@ -288,25 +239,13 @@ fn full_tags(
     ));
     if is_video {
         let video_url = absolute_url(site_base, &post_hash.content_url(mime_type));
-        tags.push(format!(
-            "<meta property=\"og:video\" content=\"{}\"/>",
-            encode_html(&video_url)
-        ));
-        tags.push(format!(
-            "<meta property=\"og:video:secure_url\" content=\"{}\"/>",
-            encode_html(&video_url)
-        ));
+        tags.push(format!("<meta property=\"og:video\" content=\"{}\"/>", encode_html(&video_url)));
+        tags.push(format!("<meta property=\"og:video:secure_url\" content=\"{}\"/>", encode_html(&video_url)));
         if let Some(video_type) = video_mime_type(mime_type) {
-            tags.push(format!(
-                "<meta property=\"og:video:type\" content=\"{video_type}\"/>"
-            ));
+            tags.push(format!("<meta property=\"og:video:type\" content=\"{video_type}\"/>"));
         }
-        tags.push(format!(
-            "<meta property=\"og:video:width\" content=\"{width}\"/>"
-        ));
-        tags.push(format!(
-            "<meta property=\"og:video:height\" content=\"{height}\"/>"
-        ));
+        tags.push(format!("<meta property=\"og:video:width\" content=\"{width}\"/>"));
+        tags.push(format!("<meta property=\"og:video:height\" content=\"{height}\"/>"));
     }
 
     match config.embed.image {
@@ -316,15 +255,9 @@ fn full_tags(
         EmbedImage::Thumbnail => tags.extend(thumbnail_image_tags(config, site_base, &post_hash)),
         EmbedImage::Logo if !config.embed.logo_url.is_empty() => {
             let logo_url = absolute_url(site_base, &config.embed.logo_url);
-            tags.push(format!(
-                "<meta property=\"og:image\" content=\"{}\"/>",
-                encode_html(&logo_url)
-            ));
+            tags.push(format!("<meta property=\"og:image\" content=\"{}\"/>", encode_html(&logo_url)));
             tags.push("<meta name=\"twitter:card\" content=\"summary\"/>".to_string());
-            tags.push(format!(
-                "<meta name=\"twitter:image\" content=\"{}\"/>",
-                encode_html(&logo_url)
-            ));
+            tags.push(format!("<meta name=\"twitter:image\" content=\"{}\"/>", encode_html(&logo_url)));
         }
         EmbedImage::Logo | EmbedImage::Post => match post_type {
             PostType::Image | PostType::Animation => {
@@ -334,23 +267,11 @@ fn full_tags(
                 } else {
                     "summary"
                 };
-                tags.push(format!(
-                    "<meta property=\"og:image\" content=\"{}\"/>",
-                    encode_html(&image_url)
-                ));
-                tags.push(format!(
-                    "<meta property=\"og:image:width\" content=\"{width}\"/>"
-                ));
-                tags.push(format!(
-                    "<meta property=\"og:image:height\" content=\"{height}\"/>"
-                ));
-                tags.push(format!(
-                    "<meta name=\"twitter:card\" content=\"{twitter_card}\"/>"
-                ));
-                tags.push(format!(
-                    "<meta name=\"twitter:image\" content=\"{}\"/>",
-                    encode_html(&image_url)
-                ));
+                tags.push(format!("<meta property=\"og:image\" content=\"{}\"/>", encode_html(&image_url)));
+                tags.push(format!("<meta property=\"og:image:width\" content=\"{width}\"/>"));
+                tags.push(format!("<meta property=\"og:image:height\" content=\"{height}\"/>"));
+                tags.push(format!("<meta name=\"twitter:card\" content=\"{twitter_card}\"/>"));
+                tags.push(format!("<meta name=\"twitter:image\" content=\"{}\"/>", encode_html(&image_url)));
             }
             PostType::Video | PostType::Document => {
                 tags.extend(thumbnail_image_tags(config, site_base, &post_hash));
@@ -365,65 +286,29 @@ fn full_tags(
 fn thumbnail_image_tags(config: &Config, site_base: &str, post_hash: &PostHash) -> Vec<String> {
     let thumbnail_url = absolute_url(site_base, &post_hash.thumbnail_url());
     vec![
-        format!(
-            "<meta property=\"og:image\" content=\"{}\"/>",
-            encode_html(&thumbnail_url)
-        ),
-        format!(
-            "<meta property=\"og:image:width\" content=\"{}\"/>",
-            config.thumbnails.post_width
-        ),
-        format!(
-            "<meta property=\"og:image:height\" content=\"{}\"/>",
-            config.thumbnails.post_height
-        ),
+        format!("<meta property=\"og:image\" content=\"{}\"/>", encode_html(&thumbnail_url)),
+        format!("<meta property=\"og:image:width\" content=\"{}\"/>", config.thumbnails.post_width),
+        format!("<meta property=\"og:image:height\" content=\"{}\"/>", config.thumbnails.post_height),
         "<meta name=\"twitter:card\" content=\"summary\"/>".to_string(),
-        format!(
-            "<meta name=\"twitter:image\" content=\"{}\"/>",
-            encode_html(&thumbnail_url)
-        ),
+        format!("<meta name=\"twitter:image\" content=\"{}\"/>", encode_html(&thumbnail_url)),
     ]
 }
 
 /// Builds the minimal meta tags shown for a hidden post.
-fn minimal_tags(
-    config: &Config,
-    post_id: i64,
-    site_base: &str,
-    title: &str,
-    site_name_slot: &str,
-) -> String {
+fn minimal_tags(config: &Config, post_id: i64, site_base: &str, title: &str, site_name_slot: &str) -> String {
     let og_url = absolute_url(site_base, &format!("post/{post_id}"));
     let mut tags = vec![
-        format!(
-            "<meta property=\"og:site_name\" content=\"{}\"/>",
-            encode_html(site_name_slot)
-        ),
-        format!(
-            "<meta property=\"og:title\" content=\"{}\"/>",
-            encode_html(title)
-        ),
-        format!(
-            "<meta property=\"og:url\" content=\"{}\"/>",
-            encode_html(&og_url)
-        ),
-        format!(
-            "<link rel=\"canonical\" href=\"{}\"/>",
-            encode_html(&og_url)
-        ),
+        format!("<meta property=\"og:site_name\" content=\"{}\"/>", encode_html(site_name_slot)),
+        format!("<meta property=\"og:title\" content=\"{}\"/>", encode_html(title)),
+        format!("<meta property=\"og:url\" content=\"{}\"/>", encode_html(&og_url)),
+        format!("<link rel=\"canonical\" href=\"{}\"/>", encode_html(&og_url)),
     ];
     if config.embed.include_post_id_meta {
-        tags.push(format!(
-            "<meta name=\"post-id\" content=\"{}\"/>",
-            encode_html(&post_id.to_string())
-        ));
+        tags.push(format!("<meta name=\"post-id\" content=\"{}\"/>", encode_html(&post_id.to_string())));
     }
     tags.push("<meta property=\"og:type\" content=\"website\"/>".to_string());
     tags.push("<meta name=\"twitter:card\" content=\"summary\"/>".to_string());
-    tags.push(format!(
-        "<meta name=\"twitter:title\" content=\"{}\"/>",
-        encode_html(title)
-    ));
+    tags.push(format!("<meta name=\"twitter:title\" content=\"{}\"/>", encode_html(title)));
     tags.join("\n")
 }
 
@@ -455,15 +340,9 @@ fn placeholder_value(placeholder: &str, data: &EmbedData) -> String {
         "dimensions" => format!("{}x{}", data.width, data.height),
         "type" => post_type_word(data.post_type).to_string(),
         "file_size" => human_file_size(data.file_size),
-        "creation_date" => data
-            .creation_time
-            .as_ref()
-            .map_or_else(String::new, iso_date),
+        "creation_date" => data.creation_time.as_ref().map_or_else(String::new, iso_date),
         "launch_date" => data.launch_date.as_ref().map_or_else(String::new, iso_date),
-        "uploader" => data
-            .uploader
-            .clone()
-            .unwrap_or_else(|| "Anonymous".to_string()),
+        "uploader" => data.uploader.clone().unwrap_or_else(|| "Anonymous".to_string()),
         "tags" => data.all_tags.join(", "),
         "source" => data.source.clone(),
         category if category.starts_with("tags:") => data
@@ -534,11 +413,7 @@ impl TemplateRequirements {
                     "tags" => requirements.needs_all_tags = true,
                     category if category.starts_with("tags:") => {
                         let category = SmallString::new(&category["tags:".len()..]);
-                        if !requirements
-                            .tag_categories
-                            .iter()
-                            .any(|existing| existing == &category)
-                        {
+                        if !requirements.tag_categories.iter().any(|existing| existing == &category) {
                             requirements.tag_categories.push(category);
                         }
                     }
@@ -580,9 +455,7 @@ fn build_embed_data(
         None
     };
 
-    let (all_tags, tag_groups) = if requirements.needs_all_tags
-        || !requirements.tag_categories.is_empty()
-    {
+    let (all_tags, tag_groups) = if requirements.needs_all_tags || !requirements.tag_categories.is_empty() {
         let mut query = tag::table
             .inner_join(tag_category::table)
             .inner_join(tag_name::table)
@@ -671,10 +544,7 @@ fn icon_link(logo_url: &str, site_base: &str) -> String {
     } else {
         absolute_url(site_base, logo_url)
     };
-    format!(
-        "<link rel='shortcut icon' type='image/png' href='{}'/>",
-        encode_html(&href)
-    )
+    format!("<link rel='shortcut icon' type='image/png' href='{}'/>", encode_html(&href))
 }
 
 /// Returns the `og:video:type` for `mime_type`, if a known video type exists.
@@ -693,9 +563,7 @@ fn site_base_url(config: &Config, host: Option<&str>, headers: &HeaderMap) -> St
         return domain.trim_end_matches('/').to_string();
     }
     if config.trusted_proxy
-        && let Some(proto) = headers
-            .get("x-forwarded-proto")
-            .and_then(|value| value.to_str().ok())
+        && let Some(proto) = headers.get("x-forwarded-proto").and_then(|value| value.to_str().ok())
         && let Some(host) = host
     {
         return format!("{proto}://{host}");
@@ -716,10 +584,7 @@ fn absolute_url(base: &str, path_or_url: &str) -> String {
 /// Returns the base href for the SPA assets, derived from the original request URI.
 /// Only accepts path-only prefixes to prevent scheme injection from an untrusted header.
 fn base_href(headers: &HeaderMap) -> String {
-    let Some(original_uri) = headers
-        .get("x-original-uri")
-        .and_then(|value| value.to_str().ok())
-    else {
+    let Some(original_uri) = headers.get("x-original-uri").and_then(|value| value.to_str().ok()) else {
         return "/".to_string();
     };
     let Some(capture) = ORIGINAL_URI_REGEX
@@ -749,14 +614,8 @@ fn html_page(html: String) -> Response {
     (
         StatusCode::OK,
         [
-            (
-                CONTENT_TYPE,
-                HeaderValue::from_static("text/html; charset=utf-8"),
-            ),
-            (
-                CACHE_CONTROL,
-                HeaderValue::from_static("public, max-age=300"),
-            ),
+            (CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8")),
+            (CACHE_CONTROL, HeaderValue::from_static("public, max-age=300")),
         ],
         html,
     )
@@ -783,10 +642,7 @@ mod test {
     use std::sync::Arc;
 
     fn server() -> TestServer {
-        TestServer::new(ServiceExt::<Request>::into_make_service(
-            routes(get_state()),
-        ))
-        .unwrap()
+        TestServer::new(ServiceExt::<Request>::into_make_service(routes(get_state()))).unwrap()
     }
 
     #[test]
@@ -934,15 +790,9 @@ mod test {
         let response = server.get("/embed/post/1").await;
         assert_eq!(response.status_code(), StatusCode::OK);
         let body = response.text();
-        let og_image = body
-            .split("og:image\" content=\"")
-            .nth(1)
-            .unwrap_or_default();
+        let og_image = body.split("og:image\" content=\"").nth(1).unwrap_or_default();
         assert!(og_image.contains("/img/logo.png"));
-        let favicon = body
-            .split("<link rel='shortcut icon'")
-            .nth(1)
-            .unwrap_or_default();
+        let favicon = body.split("<link rel='shortcut icon'").nth(1).unwrap_or_default();
         assert!(favicon.contains("logo.png"));
         assert!(!body.contains("summary_large_image"));
     }

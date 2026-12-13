@@ -3,9 +3,7 @@ use crate::app::Context;
 use crate::auth::Client;
 use argon2::password_hash::rand_core::{OsRng, RngCore};
 use diesel::sql_types::{Float, SingleValue};
-use diesel::{
-    ExpressionMethods, PgConnection, QueryDsl, QueryResult, RunQueryDsl, declare_sql_function,
-};
+use diesel::{ExpressionMethods, PgConnection, QueryDsl, QueryResult, RunQueryDsl, declare_sql_function};
 use std::ops::{Not, Range};
 use std::str::FromStr;
 
@@ -58,11 +56,7 @@ pub trait Builder<'a>: Sized {
     fn build_filtered(&mut self, conn: &mut PgConnection) -> ApiResult<Self::BoxedQuery>;
 
     /// Retrieves all ids matching the search criteria. Does not mutate the user's search seed.
-    fn get_ordered_ids(
-        &self,
-        conn: &mut PgConnection,
-        query: Self::BoxedQuery,
-    ) -> QueryResult<Vec<i64>>;
+    fn get_ordered_ids(&self, conn: &mut PgConnection, query: Self::BoxedQuery) -> QueryResult<Vec<i64>>;
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -125,8 +119,7 @@ where
         let mut random_sort = false;
 
         let parse_token = |token_str: &str| {
-            T::from_str(token_str)
-                .map_err(|_| ApiError::FromStr(format!("invalid token `{token_str}`").into()))
+            T::from_str(token_str).map_err(|_| ApiError::FromStr(format!("invalid token `{token_str}`").into()))
         };
 
         // Terms are separated by whitespace
@@ -275,10 +268,7 @@ fn set_seed(conn: &mut PgConnection, client: Client) -> QueryResult<()> {
     use crate::schema::user;
 
     let seed = match client.id {
-        Some(user_id) => user::table
-            .find(user_id)
-            .select(user::search_seed)
-            .first(conn)?,
+        Some(user_id) => user::table.find(user_id).select(user::search_seed).first(conn)?,
         None => 0.0,
     };
     diesel::sql_query("SELECT setseed($1);")

@@ -79,15 +79,10 @@ impl<'a> Builder<'a> for QueryBuilder<'a> {
         Ok(query)
     }
 
-    fn get_ordered_ids(
-        &self,
-        conn: &mut PgConnection,
-        unsorted_query: BoxedQuery,
-    ) -> QueryResult<Vec<i64>> {
+    fn get_ordered_ids(&self, conn: &mut PgConnection, unsorted_query: BoxedQuery) -> QueryResult<Vec<i64>> {
         // If random sort specified, no other sorts matter
         if self.search.random_sort {
-            return apply_random_sort!(conn, self.search.ctx.client, unsorted_query, self.search)
-                .load(conn);
+            return apply_random_sort!(conn, self.search.ctx.client, unsorted_query, self.search).load(conn);
         }
 
         let default_sort = std::iter::once(ParsedSort {
@@ -121,10 +116,7 @@ impl<'a> QueryBuilder<'a> {
 
 type BoxedQuery = IntoBoxed<
     'static,
-    LeftJoin<
-        InnerJoin<Select<comment::table, comment::id>, comment_statistics::table>,
-        user::table,
-    >,
+    LeftJoin<InnerJoin<Select<comment::table, comment::id>, comment_statistics::table>, user::table>,
     Pg,
 >;
 

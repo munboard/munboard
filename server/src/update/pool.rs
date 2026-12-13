@@ -9,10 +9,7 @@ use crate::search::preferences;
 use crate::string::SmallString;
 use crate::time::DateTime;
 use diesel::dsl::{exists, max};
-use diesel::{
-    BoolExpressionMethods, ExpressionMethods, Insertable, PgConnection, QueryDsl, QueryResult,
-    RunQueryDsl,
-};
+use diesel::{BoolExpressionMethods, ExpressionMethods, Insertable, PgConnection, QueryDsl, QueryResult, RunQueryDsl};
 
 /// Updates `last_edit_time` of pool associated with `pool_id`.
 pub fn last_edit_time(conn: &mut PgConnection, pool_id: i64) -> QueryResult<()> {
@@ -29,12 +26,7 @@ pub fn lock_tree(conn: &mut PgConnection) -> QueryResult<()> {
 }
 
 /// Replaces the current ordered list of names with `names` for pool associated with `pool_id`.
-pub fn set_names(
-    conn: &mut PgConnection,
-    config: &Config,
-    pool_id: i64,
-    names: &[SmallString],
-) -> ApiResult<()> {
+pub fn set_names(conn: &mut PgConnection, config: &Config, pool_id: i64, names: &[SmallString]) -> ApiResult<()> {
     names
         .iter()
         .try_for_each(|name| api::verify_matches_regex(config, name, RegexType::Pool))?;
@@ -46,12 +38,7 @@ pub fn set_names(
 }
 
 /// Replaces the current ordered list of posts with `posts` for pool associated with `pool_id`.
-pub fn set_posts(
-    conn: &mut PgConnection,
-    ctx: &Context,
-    pool_id: i64,
-    posts: &mut Vec<i64>,
-) -> ApiResult<()> {
+pub fn set_posts(conn: &mut PgConnection, ctx: &Context, pool_id: i64, posts: &mut Vec<i64>) -> ApiResult<()> {
     // Add posts client doesn't know about
     if let Some(hidden_posts) = preferences::hidden_posts(ctx, pool_post::post_id) {
         let hidden_posts: Vec<i64> = pool_post::table
@@ -69,12 +56,7 @@ pub fn set_posts(
 }
 
 /// Appends `posts` onto the current list of posts in the pool associated with `pool_id`.
-pub fn add_posts(
-    conn: &mut PgConnection,
-    pool_id: i64,
-    current_post_count: i64,
-    posts: &[i64],
-) -> ApiResult<()> {
+pub fn add_posts(conn: &mut PgConnection, pool_id: i64, current_post_count: i64, posts: &[i64]) -> ApiResult<()> {
     let total_post_count = i64::try_from(posts.len())
         .unwrap_or(i64::MAX)
         .saturating_add(current_post_count);
@@ -88,11 +70,7 @@ pub fn add_posts(
         })
         .collect();
     let insert_result = new_pool_posts.insert_into(pool_post::table).execute(conn);
-    error::map_unique_or_foreign_key_violation(
-        insert_result,
-        ResourceProperty::PoolPost,
-        ResourceType::Post,
-    )?;
+    error::map_unique_or_foreign_key_violation(insert_result, ResourceProperty::PoolPost, ResourceType::Post)?;
     Ok(())
 }
 
@@ -103,14 +81,12 @@ pub fn set_parent(conn: &mut PgConnection, child_id: i64, parent_id: Option<i64>
         return Err(ApiError::CyclicDependency(ResourceType::Pool));
     }
     if let Some(parent_id) = parent_id {
-        let parent_exists: bool =
-            diesel::select(exists(pool::table.find(parent_id))).first(conn)?;
+        let parent_exists: bool = diesel::select(exists(pool::table.find(parent_id))).first(conn)?;
         if !parent_exists {
             return Err(ApiError::NotFound(ResourceType::Pool));
         }
     }
-    diesel::delete(pool_subpool::table.filter(pool_subpool::child_id.eq(child_id)))
-        .execute(conn)?;
+    diesel::delete(pool_subpool::table.filter(pool_subpool::child_id.eq(child_id))).execute(conn)?;
     if let Some(parent_id) = parent_id {
         let order = pool_subpool::table
             .select(max(pool_subpool::order) + 1)
@@ -134,26 +110,17 @@ pub fn set_parent(conn: &mut PgConnection, child_id: i64, parent_id: Option<i64>
 pub fn set_children(conn: &mut PgConnection, parent_id: i64, child_ids: &[i64]) -> ApiResult<()> {
     lock_tree(conn)?;
     if child_ids.contains(&parent_id)
-        || child_ids.len()
-            != child_ids
-                .iter()
-                .collect::<std::collections::HashSet<_>>()
-                .len()
+        || child_ids.len() != child_ids.iter().collect::<std::collections::HashSet<_>>().len()
     {
         return Err(ApiError::CyclicDependency(ResourceType::Pool));
     }
-    let existing: i64 = pool::table
-        .filter(pool::id.eq_any(child_ids))
-        .count()
-        .first(conn)?;
+    let existing: i64 = pool::table.filter(pool::id.eq_any(child_ids)).count().first(conn)?;
     if existing != i64::try_from(child_ids.len()).unwrap_or(i64::MAX) {
         return Err(ApiError::NotFound(ResourceType::Pool));
     }
-    diesel::delete(pool_subpool::table.filter(pool_subpool::parent_id.eq(parent_id)))
-        .execute(conn)?;
+    diesel::delete(pool_subpool::table.filter(pool_subpool::parent_id.eq(parent_id))).execute(conn)?;
     for (order, &child_id) in child_ids.iter().enumerate() {
-        diesel::delete(pool_subpool::table.filter(pool_subpool::child_id.eq(child_id)))
-            .execute(conn)?;
+        diesel::delete(pool_subpool::table.filter(pool_subpool::child_id.eq(child_id))).execute(conn)?;
         error::map_pool_tree_violation(
             PoolSubpool {
                 parent_id,
@@ -218,23 +185,14 @@ pub fn merge(conn: &mut PgConnection, absorbed_id: i64, merge_to_id: i64) -> Api
 }
 
 /// Appends `names` onto the current list of names for the pool associated with `pool_id`.
-fn add_names(
-    conn: &mut PgConnection,
-    pool_id: i64,
-    current_name_count: i32,
-    names: &[SmallString],
-) -> ApiResult<()> {
+fn add_names(conn: &mut PgConnection, pool_id: i64, current_name_count: i32, names: &[SmallString]) -> ApiResult<()> {
     let total_name_count = i32::try_from(names.len())
         .unwrap_or(i32::MAX)
         .saturating_add(current_name_count);
     let updated_names: Vec<_> = names
         .iter()
         .zip(current_name_count..total_name_count)
-        .map(|(name, order)| NewPoolName {
-            pool_id,
-            order,
-            name,
-        })
+        .map(|(name, order)| NewPoolName { pool_id, order, name })
         .collect();
     let insert_result = updated_names.insert_into(pool_name::table).execute(conn);
     error::map_unique_violation(insert_result, ResourceProperty::PoolName)?;
@@ -264,10 +222,7 @@ mod test {
         assert_eq!(parent, Some(4));
 
         // The database trigger sees 4 -> 5 and rejects 5 -> 4.
-        assert!(matches!(
-            set_parent(&mut conn, 4, Some(5)),
-            Err(ApiError::CyclicDependency(ResourceType::Pool))
-        ));
+        assert!(matches!(set_parent(&mut conn, 4, Some(5)), Err(ApiError::CyclicDependency(ResourceType::Pool))));
 
         // The unique child key rejects a second direct parent even outside the API.
         assert!(

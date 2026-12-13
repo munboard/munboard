@@ -15,19 +15,17 @@ use crate::model::enums::{
 use crate::model::pool::{NewPool, NewPoolName, PoolPost};
 use crate::model::pool_category::NewPoolCategory;
 use crate::model::post::{
-    NewPost, NewPostFeature, NewPostNote, NewPostSignature, PostFavorite, PostRelation, PostScore,
-    PostTag,
+    NewPost, NewPostFeature, NewPostNote, NewPostSignature, PostFavorite, PostRelation, PostScore, PostTag,
 };
 use crate::model::post_custom_field::PostCustomField;
 use crate::model::tag::{NewTag, NewTagName, TagImplication, TagSuggestion};
 use crate::model::tag_category::NewTagCategory;
 use crate::model::user::NewUser;
 use crate::schema::{
-    comment, comment_score, custom_field, pool, pool_category, pool_category_statistics, pool_name,
-    pool_post, pool_statistics, post, post_custom_field, post_favorite, post_feature, post_note,
-    post_relation, post_score, post_signature, post_statistics, post_tag, snapshot, tag,
-    tag_category, tag_category_statistics, tag_implication, tag_name, tag_statistics,
-    tag_suggestion, user, user_token,
+    comment, comment_score, custom_field, pool, pool_category, pool_category_statistics, pool_name, pool_post,
+    pool_statistics, post, post_custom_field, post_favorite, post_feature, post_note, post_relation, post_score,
+    post_signature, post_statistics, post_tag, snapshot, tag, tag_category, tag_category_statistics, tag_implication,
+    tag_name, tag_statistics, tag_suggestion, user, user_token,
 };
 use crate::string::SmallString;
 use crate::time::DateTime;
@@ -39,9 +37,7 @@ use axum::http::Method;
 use axum::http::header::AUTHORIZATION;
 use axum_test::TestServer;
 use diesel::r2d2::{ConnectionManager, Pool, PoolError};
-use diesel::{
-    ExpressionMethods, Insertable, JoinOnDsl, PgConnection, QueryDsl, QueryResult, RunQueryDsl,
-};
+use diesel::{ExpressionMethods, Insertable, JoinOnDsl, PgConnection, QueryDsl, QueryResult, RunQueryDsl};
 use serde_json::Value;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -52,8 +48,7 @@ use uuid::Uuid;
 
 pub const TEST_PASSWORD: &str = "test_password";
 pub const TEST_SALT: &str = "test_salt";
-pub const TEST_HASH: &str =
-    "$argon2id$v=19$m=19456,t=2,p=1$dGVzdF9zYWx0$voqGcDZhS6JWiMJy9q12zBgrC6OTBKa9dL8k0O8gD4M";
+pub const TEST_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$dGVzdF9zYWx0$voqGcDZhS6JWiMJy9q12zBgrC6OTBKa9dL8k0O8gD4M";
 pub const TEST_TOKEN: Uuid = uuid::uuid!("67e55044-10b1-426f-9247-bb680e5fe0c8");
 pub const EXPIRED_TOKEN: Uuid = uuid::uuid!("b7188ca3-1391-4abf-bfc1-7d7dfad7d161");
 pub const DISABLED_TOKEN: Uuid = uuid::uuid!("86c5b652-7c9c-4846-8ae3-5ec236f57c4e");
@@ -134,11 +129,7 @@ pub async fn verify_response(request: &str, relative_path: &str) -> ApiResult<()
     verify_response_with_user(UserRank::Administrator, request, relative_path).await
 }
 
-pub async fn verify_response_with_user(
-    user: UserRank,
-    request: &str,
-    relative_path: &str,
-) -> ApiResult<()> {
+pub async fn verify_response_with_user(user: UserRank, request: &str, relative_path: &str) -> ApiResult<()> {
     let credentials = (user != UserRank::Anonymous)
         .then(|| header::basic_credentials_for(USERS[user as usize - 1].name, TEST_PASSWORD));
     verify_response_with_credentials(credentials, request, relative_path).await
@@ -168,10 +159,7 @@ pub async fn verify_response_with_credentials(
             Some("body.json") => body = Some(serde_json::from_str(&file_contents)?),
             Some("config.toml") => config = Some(config::test_config(Some(relative_path))),
             Some(file_name) => panic!("Unexpected file name {file_name} in {relative_path}"),
-            _ => panic!(
-                "Could not parse file name {:?} in {relative_path}",
-                path.file_name()
-            ),
+            _ => panic!("Could not parse file name {:?} in {relative_path}", path.file_name()),
         }
     }
 
@@ -191,8 +179,8 @@ pub async fn verify_response_with_credentials(
     let method = Method::try_from(method).expect("Request string must start with a valid method");
     let path = path.replace(' ', "%20"); // Percent-encode all spaces
 
-    let server = TestServer::new(ServiceExt::<Request>::into_make_service(app))
-        .expect("Test server must be constructible");
+    let server =
+        TestServer::new(ServiceExt::<Request>::into_make_service(app)).expect("Test server must be constructible");
     let mut request = server.method(method, &path);
     if let Some(credentials) = credentials {
         request = request.add_header(AUTHORIZATION, credentials);
@@ -206,19 +194,10 @@ pub async fn verify_response_with_credentials(
     };
 
     if let Some(expected_response) = expected_response {
-        let actual_response: Value =
-            serde_json::from_slice(response.as_bytes()).unwrap_or_else(|_| {
-                panic!(
-                    "Response for {relative_path} is not JSON.\nBody:\n{}",
-                    String::from_utf8_lossy(response.as_bytes())
-                )
-            });
-        verify_json(
-            relative_path,
-            "response body",
-            &expected_response,
-            &actual_response,
-        );
+        let actual_response: Value = serde_json::from_slice(response.as_bytes()).unwrap_or_else(|_| {
+            panic!("Response for {relative_path} is not JSON.\nBody:\n{}", String::from_utf8_lossy(response.as_bytes()))
+        });
+        verify_json(relative_path, "response body", &expected_response, &actual_response);
     } else {
         panic!("Missing response.json in {relative_path}");
     }
@@ -230,12 +209,7 @@ pub async fn verify_response_with_credentials(
             .select(snapshot::data)
             .order(snapshot::id.desc())
             .first(&mut conn)?;
-        verify_json(
-            relative_path,
-            "snapshot data",
-            &expected_snapshot,
-            &actual_snapshot,
-        );
+        verify_json(relative_path, "snapshot data", &expected_snapshot, &actual_snapshot);
     }
     Ok(())
 }
@@ -258,20 +232,8 @@ fn create_user_tokens(conn: &mut PgConnection, config: &Config) -> QueryResult<(
     let token_key = config.token_encryption_key();
     let tokens: [UserTokenSeed; 3] = [
         (TEST_TOKEN, 5, Some("This is a test token"), true, None),
-        (
-            EXPIRED_TOKEN,
-            2,
-            Some("This is an expired token"),
-            true,
-            Some(DateTime::test_date()),
-        ),
-        (
-            DISABLED_TOKEN,
-            2,
-            Some("This is a disabled token"),
-            false,
-            None,
-        ),
+        (EXPIRED_TOKEN, 2, Some("This is an expired token"), true, Some(DateTime::test_date())),
+        (DISABLED_TOKEN, 2, Some("This is a disabled token"), false, None),
     ];
     for (token, user_id, note, enabled, expiration_time) in tokens {
         diesel::insert_into(user_token::table)
@@ -282,10 +244,7 @@ fn create_user_tokens(conn: &mut PgConnection, config: &Config) -> QueryResult<(
                 user_token::enabled.eq(enabled),
                 user_token::expiration_time.eq(expiration_time),
                 user_token::token_hash.eq(header::hash_token_hex(token.as_bytes())),
-                user_token::token_secret.eq(crate::auth::token_crypto::encrypt_blob(
-                    &token_key,
-                    &token.to_string(),
-                )),
+                user_token::token_secret.eq(crate::auth::token_crypto::encrypt_blob(&token_key, &token.to_string())),
             ))
             .execute(conn)?;
     }
@@ -385,13 +344,7 @@ const POST_5_TAGS: &[&str] = &[
     "sky",
     "16:9_aspect_ratio",
 ];
-const POST_TAGS: &[&[&str]] = &[
-    POST_1_TAGS,
-    POST_2_TAGS,
-    POST_3_TAGS,
-    POST_4_TAGS,
-    POST_5_TAGS,
-];
+const POST_TAGS: &[&[&str]] = &[POST_1_TAGS, POST_2_TAGS, POST_3_TAGS, POST_4_TAGS, POST_5_TAGS];
 
 /// (`pool_name`, `post_id`)
 const POOL_POSTS: &[(&str, i64)] = &[
@@ -513,11 +466,7 @@ const COMMENTS: &[(Option<i64>, i64, &str)] = &[
     (Some(2), 1, "Cool post!"),
     (Some(5), 1, "how did you post this"),
     (Some(2), 4, "I don't think this uploaded correctly"),
-    (
-        None,
-        5,
-        "Lorem ipsum dolor sit amet, consectetur adipiscing elit",
-    ),
+    (None, 5, "Lorem ipsum dolor sit amet, consectetur adipiscing elit"),
 ];
 
 /// (`comment_id`, `user_id`, `score`)
@@ -573,19 +522,14 @@ fn recreate_database() -> AdminResult<AppState> {
 
     let test_url = config::database_url(Some(DATABASE_NAME));
     let test_connection_pool = db::create_test_connection_pool(test_url);
-    db::run_database_migrations(&test_connection_pool)
-        .expect("Must be able to run test migrations");
+    db::run_database_migrations(&test_connection_pool).expect("Must be able to run test migrations");
 
     let mut conn = test_connection_pool.get_blocking()?;
     populate_database(&mut conn, &test_config)?;
     Ok(AppState::new(test_connection_pool, test_config))
 }
 
-const fn new_user(
-    name: &'static str,
-    email: Option<&'static str>,
-    rank: UserRank,
-) -> NewUser<'static> {
+const fn new_user(name: &'static str, email: Option<&'static str>, rank: UserRank) -> NewUser<'static> {
     NewUser {
         name,
         password_hash: TEST_HASH,
@@ -599,17 +543,13 @@ const fn new_user(
 // Some inserts here are not batched intentionally to ensure that creation times are distinct
 
 fn create_tag_categories(conn: &mut PgConnection) -> QueryResult<()> {
-    let new_categories = (1..)
-        .zip(TAG_CATEGORY_NAMES)
-        .map(|(order, name)| NewTagCategory {
-            order,
-            name,
-            color: "default",
-        });
+    let new_categories = (1..).zip(TAG_CATEGORY_NAMES).map(|(order, name)| NewTagCategory {
+        order,
+        name,
+        color: "default",
+    });
     for new_category in new_categories {
-        new_category
-            .insert_into(tag_category::table)
-            .execute(conn)?;
+        new_category.insert_into(tag_category::table).execute(conn)?;
     }
     Ok(())
 }
@@ -621,17 +561,10 @@ fn create_tags(conn: &mut PgConnection) -> QueryResult<()> {
             description: "",
         });
         for (new_tag, names) in new_tags.zip(*tags) {
-            let tag_id = new_tag
-                .insert_into(tag::table)
-                .returning(tag::id)
-                .get_result(conn)?;
+            let tag_id = new_tag.insert_into(tag::table).returning(tag::id).get_result(conn)?;
             let new_names: Vec<_> = (0..)
                 .zip(*names)
-                .map(|(order, name)| NewTagName {
-                    tag_id,
-                    order,
-                    name,
-                })
+                .map(|(order, name)| NewTagName { tag_id, order, name })
                 .collect();
             new_names.insert_into(tag_name::table).execute(conn)?;
         }
@@ -648,12 +581,9 @@ fn create_tags(conn: &mut PgConnection) -> QueryResult<()> {
             .inner_join(tag_name::table)
             .filter(tag_name::name.eq(child))
             .first(conn)?;
-        TagImplication {
-            parent_id,
-            child_id,
-        }
-        .insert_into(tag_implication::table)
-        .execute(conn)?;
+        TagImplication { parent_id, child_id }
+            .insert_into(tag_implication::table)
+            .execute(conn)?;
     }
     for (parent, child) in TAG_SUGGESTIONS {
         let parent_id = tag::table
@@ -666,25 +596,19 @@ fn create_tags(conn: &mut PgConnection) -> QueryResult<()> {
             .inner_join(tag_name::table)
             .filter(tag_name::name.eq(child))
             .first(conn)?;
-        TagSuggestion {
-            parent_id,
-            child_id,
-        }
-        .insert_into(tag_suggestion::table)
-        .execute(conn)?;
+        TagSuggestion { parent_id, child_id }
+            .insert_into(tag_suggestion::table)
+            .execute(conn)?;
     }
     Ok(())
 }
 
 fn create_pool_categories(conn: &mut PgConnection) -> QueryResult<()> {
-    let new_categories = POOL_CATEGORY_NAMES.iter().map(|name| NewPoolCategory {
-        name,
-        color: "default",
-    });
+    let new_categories = POOL_CATEGORY_NAMES
+        .iter()
+        .map(|name| NewPoolCategory { name, color: "default" });
     for new_category in new_categories {
-        new_category
-            .insert_into(pool_category::table)
-            .execute(conn)?;
+        new_category.insert_into(pool_category::table).execute(conn)?;
     }
     Ok(())
 }
@@ -697,17 +621,10 @@ fn create_pools(conn: &mut PgConnection) -> QueryResult<()> {
             launch_date: None,
         });
         for (new_pool, names) in new_pools.zip(*pools) {
-            let pool_id = new_pool
-                .insert_into(pool::table)
-                .returning(pool::id)
-                .get_result(conn)?;
+            let pool_id = new_pool.insert_into(pool::table).returning(pool::id).get_result(conn)?;
             let new_names: Vec<_> = (0..)
                 .zip(*names)
-                .map(move |(order, name)| NewPoolName {
-                    pool_id,
-                    order,
-                    name,
-                })
+                .map(move |(order, name)| NewPoolName { pool_id, order, name })
                 .collect();
             new_names.insert_into(pool_name::table).execute(conn)?;
         }
@@ -769,9 +686,7 @@ fn populate_database(conn: &mut PgConnection, config: &Config) -> AdminResult<()
         .iter()
         .flat_map(|&(id_1, id_2)| PostRelation::new_pair(id_1, id_2))
         .collect();
-    new_post_relations
-        .insert_into(post_relation::table)
-        .execute(conn)?;
+    new_post_relations.insert_into(post_relation::table).execute(conn)?;
 
     // Add tags
     for (post_id, &tags) in (1..).zip(POST_TAGS) {
@@ -781,10 +696,7 @@ fn populate_database(conn: &mut PgConnection, config: &Config) -> AdminResult<()
             .inner_join(tag_name::table)
             .filter(tag_name::name.eq_any(tags))
             .load(conn)?;
-        let new_post_tags: Vec<_> = tag_ids
-            .iter()
-            .map(|&tag_id| PostTag { post_id, tag_id })
-            .collect();
+        let new_post_tags: Vec<_> = tag_ids.iter().map(|&tag_id| PostTag { post_id, tag_id }).collect();
         new_post_tags.insert_into(post_tag::table).execute(conn)?;
     }
 
@@ -868,9 +780,7 @@ fn populate_database(conn: &mut PgConnection, config: &Config) -> AdminResult<()
             score,
         })
         .collect();
-    new_comment_scores
-        .insert_into(comment_score::table)
-        .execute(conn)?;
+    new_comment_scores.insert_into(comment_score::table).execute(conn)?;
 
     // Add custom fields
     NewCustomField {
@@ -912,18 +822,16 @@ fn populate_database(conn: &mut PgConnection, config: &Config) -> AdminResult<()
 }
 
 fn asset_path(folder_path: &str, relative_path: &str) -> PathBuf {
-    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")
-        .expect("Test environment must have CARGO_MANIFEST_DIR defined");
-    [&manifest_dir, "test", folder_path, relative_path]
-        .iter()
-        .collect()
+    let manifest_dir =
+        std::env::var("CARGO_MANIFEST_DIR").expect("Test environment must have CARGO_MANIFEST_DIR defined");
+    [&manifest_dir, "test", folder_path, relative_path].iter().collect()
 }
 
 fn verify_json(test_name: &str, json_type: &str, expected: &Value, actual: &Value) {
-    let diff_message = crate::snapshot::value_diff(expected.clone(), actual.clone()).map_or(
-        "JSON contents are nearly equal, but at least one array element is out-of-order!".into(),
-        |diff| format!("Diff:\n{diff}"),
-    );
+    let diff_message = crate::snapshot::value_diff(expected.clone(), actual.clone())
+        .map_or("JSON contents are nearly equal, but at least one array element is out-of-order!".into(), |diff| {
+            format!("Diff:\n{diff}")
+        });
     assert!(
         expected == actual,
         "Incorrect {json_type} for {test_name}. Expected:\n{expected}\n\nReceived:\n{actual}\n\n{diff_message}\n",
@@ -946,17 +854,16 @@ mod statistics_tests {
         let expected_tag_count: i64 = TAG_GROUPS.iter().map(|group| group.len() as i64).sum();
 
         let mut conn = get_connection()?;
-        let (
-            id,
-            disk_usage,
-            comment_count,
-            pool_count,
-            post_count,
-            tag_count,
-            user_count,
-            _sig_version,
-        ): (bool, i64, i64, i64, i64, i64, i64, i32) =
-            database_statistics::table.first(&mut conn)?;
+        let (id, disk_usage, comment_count, pool_count, post_count, tag_count, user_count, _sig_version): (
+            bool,
+            i64,
+            i64,
+            i64,
+            i64,
+            i64,
+            i64,
+            i32,
+        ) = database_statistics::table.first(&mut conn)?;
 
         assert!(id);
         assert_eq!(disk_usage, expected_disk_usage);
@@ -990,8 +897,7 @@ mod statistics_tests {
         let mut conn = get_connection()?;
         let stats: Vec<(i64, i64)> = pool_category_statistics::table.load(&mut conn)?;
         for (category_id, usage_count) in stats {
-            let exepected_usage_count =
-                POOL_GROUPS[usize::try_from(category_id).unwrap()].len() as i64;
+            let exepected_usage_count = POOL_GROUPS[usize::try_from(category_id).unwrap()].len() as i64;
             assert_eq!(usage_count, exepected_usage_count);
         }
         Ok(())
@@ -1007,10 +913,7 @@ mod statistics_tests {
             .filter(PoolName::primary())
             .load(&mut conn)?;
         for (pool_name, post_count) in stats {
-            let exepected_post_count = POOL_POSTS
-                .iter()
-                .filter(|&&(name, _)| *name == *pool_name)
-                .count() as i64;
+            let exepected_post_count = POOL_POSTS.iter().filter(|&&(name, _)| *name == *pool_name).count() as i64;
             assert_eq!(post_count, exepected_post_count);
         }
         Ok(())
@@ -1019,20 +922,8 @@ mod statistics_tests {
     #[test]
     #[parallel]
     fn post_statistics() -> AdminResult<()> {
-        type PostData = (
-            i64,
-            i64,
-            i64,
-            i64,
-            i64,
-            i64,
-            i64,
-            i64,
-            i64,
-            Option<DateTime>,
-            Option<DateTime>,
-            Option<DateTime>,
-        );
+        type PostData =
+            (i64, i64, i64, i64, i64, i64, i64, i64, i64, Option<DateTime>, Option<DateTime>, Option<DateTime>);
 
         let mut conn = get_connection()?;
         let stats: Vec<PostData> = post_statistics::table.load(&mut conn)?;
@@ -1050,11 +941,9 @@ mod statistics_tests {
         ) in stats
         {
             let expected_tag_count = POST_TAGS[usize::try_from(post_id - 1).unwrap()].len() as i64;
-            let expected_pool_count =
-                POOL_POSTS.iter().filter(|&&(_, id)| id == post_id).count() as i64;
+            let expected_pool_count = POOL_POSTS.iter().filter(|&&(_, id)| id == post_id).count() as i64;
             let expected_note_count = i64::from(post_id == 3);
-            let expected_comment_count =
-                COMMENTS.iter().filter(|&&(_, id, _)| id == post_id).count() as i64;
+            let expected_comment_count = COMMENTS.iter().filter(|&&(_, id, _)| id == post_id).count() as i64;
             let expected_relation_count = POST_RELATIONS
                 .iter()
                 .filter(|&&(id_1, id_2)| id_1 == post_id || id_2 == post_id)
@@ -1064,14 +953,8 @@ mod statistics_tests {
                 .filter(|&&(_, id, _)| id == post_id)
                 .map(|&(.., score)| score as i64)
                 .sum();
-            let expected_favorite_count = POST_FAVORITES
-                .iter()
-                .filter(|&&(_, id)| id == post_id)
-                .count() as i64;
-            let expected_feature_count = POST_FEATURES
-                .iter()
-                .filter(|&&(_, id)| id == post_id)
-                .count() as i64;
+            let expected_favorite_count = POST_FAVORITES.iter().filter(|&&(_, id)| id == post_id).count() as i64;
+            let expected_feature_count = POST_FEATURES.iter().filter(|&&(_, id)| id == post_id).count() as i64;
 
             assert_eq!(tag_count, expected_tag_count);
             assert_eq!(pool_count, expected_pool_count);
@@ -1091,8 +974,7 @@ mod statistics_tests {
         let mut conn = get_connection()?;
         let stats: Vec<(i64, i64)> = tag_category_statistics::table.load(&mut conn)?;
         for (category_id, usage_count) in stats {
-            let expected_usage_count =
-                TAG_GROUPS[usize::try_from(category_id).unwrap()].len() as i64;
+            let expected_usage_count = TAG_GROUPS[usize::try_from(category_id).unwrap()].len() as i64;
             assert_eq!(usage_count, expected_usage_count);
         }
         Ok(())
@@ -1123,18 +1005,9 @@ mod statistics_tests {
         let mut conn = get_connection()?;
         let stats: Vec<(i64, i64, i64, i64)> = user_statistics::table.load(&mut conn)?;
         for (user_id, comment_count, favorite_count, upload_count) in stats {
-            let expected_comment_count = COMMENTS
-                .iter()
-                .filter(|&&(user, ..)| user == Some(user_id))
-                .count() as i64;
-            let expected_favorite_count = POST_FAVORITES
-                .iter()
-                .filter(|&&(user, _)| user == user_id)
-                .count() as i64;
-            let expected_upload_count = POSTS
-                .iter()
-                .filter(|post| post.user_id == Some(user_id))
-                .count() as i64;
+            let expected_comment_count = COMMENTS.iter().filter(|&&(user, ..)| user == Some(user_id)).count() as i64;
+            let expected_favorite_count = POST_FAVORITES.iter().filter(|&&(user, _)| user == user_id).count() as i64;
+            let expected_upload_count = POSTS.iter().filter(|post| post.user_id == Some(user_id)).count() as i64;
 
             assert_eq!(comment_count, expected_comment_count);
             assert_eq!(favorite_count, expected_favorite_count);

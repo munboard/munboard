@@ -6,11 +6,7 @@ use crate::snapshot;
 use diesel::{PgConnection, QueryResult};
 use serde_json::{Value, json};
 
-pub fn creation_snapshot(
-    conn: &mut PgConnection,
-    client: Client,
-    pool_category: &PoolCategory,
-) -> QueryResult<()> {
+pub fn creation_snapshot(conn: &mut PgConnection, client: Client, pool_category: &PoolCategory) -> QueryResult<()> {
     unary_snapshot(conn, client, pool_category, ResourceOperation::Created)
 }
 
@@ -52,11 +48,7 @@ pub fn modification_snapshot(
     Ok(())
 }
 
-pub fn deletion_snapshot(
-    conn: &mut PgConnection,
-    client: Client,
-    pool_category: &PoolCategory,
-) -> QueryResult<()> {
+pub fn deletion_snapshot(conn: &mut PgConnection, client: Client, pool_category: &PoolCategory) -> QueryResult<()> {
     unary_snapshot(conn, client, pool_category, ResourceOperation::Deleted)
 }
 

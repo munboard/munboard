@@ -76,12 +76,7 @@ pub fn get_custom_fields_for_posts(
 ) -> QueryResult<Vec<Vec<CustomFieldValue>>> {
     let values: Vec<(i64, SmallString, i64, SmallString)> = post_custom_field::table
         .inner_join(custom_field::table)
-        .select((
-            post_custom_field::post_id,
-            custom_field::name,
-            post_custom_field::value,
-            custom_field::color,
-        ))
+        .select((post_custom_field::post_id, custom_field::name, post_custom_field::value, custom_field::color))
         .filter(post_custom_field::post_id.eq_any(post_ids))
         .load(conn)?;
 
@@ -91,8 +86,5 @@ pub fn get_custom_fields_for_posts(
             .or_default()
             .push(CustomFieldValue { name, value, color });
     }
-    Ok(post_ids
-        .iter()
-        .map(|id| map.remove(id).unwrap_or_default())
-        .collect())
+    Ok(post_ids.iter().map(|id| map.remove(id).unwrap_or_default()).collect())
 }

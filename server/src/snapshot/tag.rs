@@ -7,9 +7,7 @@ use crate::model::tag_category::TagCategory;
 use crate::schema::{tag_category, tag_implication, tag_name, tag_suggestion};
 use crate::snapshot;
 use crate::string::{LargeString, SmallString};
-use diesel::{
-    ExpressionMethods, Insertable, JoinOnDsl, PgConnection, QueryDsl, QueryResult, RunQueryDsl,
-};
+use diesel::{ExpressionMethods, Insertable, JoinOnDsl, PgConnection, QueryDsl, QueryResult, RunQueryDsl};
 use serde::Serialize;
 use serde_json::json;
 
@@ -60,19 +58,11 @@ impl SnapshotData {
     }
 }
 
-pub fn creation_snapshot(
-    conn: &mut PgConnection,
-    client: Client,
-    tag_data: SnapshotData,
-) -> ApiResult<()> {
+pub fn creation_snapshot(conn: &mut PgConnection, client: Client, tag_data: SnapshotData) -> ApiResult<()> {
     unary_snapshot(conn, client, tag_data, ResourceOperation::Created)
 }
 
-pub fn new_name_snapshots(
-    conn: &mut PgConnection,
-    client: Client,
-    new_names: Vec<SmallString>,
-) -> ApiResult<usize> {
+pub fn new_name_snapshots(conn: &mut PgConnection, client: Client, new_names: Vec<SmallString>) -> ApiResult<usize> {
     let default_category_name: SmallString = tag_category::table
         .select(tag_category::name)
         .filter(TagCategory::default())
@@ -87,11 +77,7 @@ pub fn new_name_snapshots(
             suggestions: Vec::new(),
         })
         .map(|tag_data| {
-            let resource_id = tag_data
-                .names
-                .first()
-                .expect(TAG_NAME_PANIC_MESSAGE)
-                .clone();
+            let resource_id = tag_data.names.first().expect(TAG_NAME_PANIC_MESSAGE).clone();
             serde_json::to_value(tag_data).map(|data| NewSnapshot {
                 user_id: client.id,
                 operation: ResourceOperation::Created,
@@ -149,11 +135,7 @@ pub fn modification_snapshot(
     Ok(())
 }
 
-pub fn deletion_snapshot(
-    conn: &mut PgConnection,
-    client: Client,
-    tag_data: SnapshotData,
-) -> ApiResult<()> {
+pub fn deletion_snapshot(conn: &mut PgConnection, client: Client, tag_data: SnapshotData) -> ApiResult<()> {
     unary_snapshot(conn, client, tag_data, ResourceOperation::Deleted)
 }
 
@@ -164,24 +146,18 @@ fn unary_snapshot(
     operation: ResourceOperation,
 ) -> ApiResult<()> {
     tag_data.sort_fields();
-    let resource_id = tag_data
-        .names
-        .first()
-        .expect(TAG_NAME_PANIC_MESSAGE)
-        .clone();
-    serde_json::to_value(tag_data)
+    let resource_id = tag_data.names.first().expect(TAG_NAME_PANIC_MESSAGE).clone();
+    serde_json::to_value(tag_data).map_err(ApiError::from).and_then(|data| {
+        NewSnapshot {
+            user_id: client.id,
+            operation,
+            resource_type: ResourceType::Tag,
+            resource_id,
+            data,
+        }
+        .insert(conn)
         .map_err(ApiError::from)
-        .and_then(|data| {
-            NewSnapshot {
-                user_id: client.id,
-                operation,
-                resource_type: ResourceType::Tag,
-                resource_id,
-                data,
-            }
-            .insert(conn)
-            .map_err(ApiError::from)
-        })
+    })
 }
 
 const TAG_NAME_PANIC_MESSAGE: &str = "A tag must have at least one name";

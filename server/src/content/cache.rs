@@ -67,17 +67,13 @@ pub fn compute_properties(ctx: &Ctx, content_token: UploadToken) -> ApiResult<Ca
 
     // Clone this here to make sure we aren't holding onto lock for longer than necessary
     let properties_copy = properties.clone();
-    ctx.get_content_cache()
-        .insert(content_token, properties_copy);
+    ctx.get_content_cache().insert(content_token, properties_copy);
 
     Ok(properties)
 }
 
 /// Returns cached properties of content or computes them if not in cache.
-pub fn get_or_compute_properties(
-    ctx: &Ctx,
-    content_token: UploadToken,
-) -> ApiResult<CachedProperties> {
+pub fn get_or_compute_properties(ctx: &Ctx, content_token: UploadToken) -> ApiResult<CachedProperties> {
     let maybe_properties = ctx.get_content_cache().remove(&content_token);
     match maybe_properties {
         Some(properties) => Ok(properties),

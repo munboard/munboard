@@ -218,11 +218,7 @@ async fn create_impl(
                 ctx.verify_privilege(Action::UploadUseDownloader)?;
             }
 
-            Some(
-                content
-                    .thumbnail(&ctx.config, ThumbnailType::Avatar)
-                    .await?,
-            )
+            Some(content.thumbnail(&ctx.config, ThumbnailType::Avatar).await?)
         }
         None if avatar_style == AvatarStyle::Manual => {
             return Err(ApiError::MissingContent(ResourceType::User));
@@ -234,12 +230,9 @@ async fn create_impl(
         .transaction({
             let ctx = ctx.clone();
             move |conn| {
-                let name_exists: bool = diesel::select(exists(
-                    user::table
-                        .select(user::id)
-                        .filter(user::name.eq(&body.name)),
-                ))
-                .first(conn)?;
+                let name_exists: bool =
+                    diesel::select(exists(user::table.select(user::id).filter(user::name.eq(&body.name))))
+                        .first(conn)?;
                 if name_exists {
                     return Err(ApiError::AlreadyExists(ResourceProperty::UserName))?;
                 }
@@ -286,9 +279,7 @@ async fn create_impl(
         })
         .await?;
     connection_pool
-        .transaction(move |conn| {
-            UserInfo::new(conn, &ctx.config, user, params.fields, Visibility::Full)
-        })
+        .transaction(move |conn| UserInfo::new(conn, &ctx.config, user, params.fields, Visibility::Full))
         .await
         .map(Json)
 }
@@ -414,11 +405,7 @@ async fn update_impl(
                 ctx.verify_privilege(Action::UploadUseDownloader)?;
             }
 
-            Some(
-                content
-                    .thumbnail(&ctx.config, ThumbnailType::Avatar)
-                    .await?,
-            )
+            Some(content.thumbnail(&ctx.config, ThumbnailType::Avatar).await?)
         }
         None if body.avatar_style == Some(AvatarStyle::Manual) => {
             return Err(ApiError::MissingContent(ResourceType::User));
@@ -457,16 +444,12 @@ async fn update_impl(
                     let salt = SaltString::generate(&mut OsRng);
                     let hash = password::hash_password(&ctx.config, &password, &salt)?;
                     diesel::update(user::table.find(user_id))
-                        .set((
-                            user::password_salt.eq(salt.as_str()),
-                            user::password_hash.eq(hash),
-                        ))
+                        .set((user::password_salt.eq(salt.as_str()), user::password_hash.eq(hash)))
                         .execute(conn)?;
 
                     // Revoke all of the user's API tokens so that a stolen token
                     // does not survive a password change.
-                    diesel::delete(user_token::table.filter(user_token::user_id.eq(user_id)))
-                        .execute(conn)?;
+                    diesel::delete(user_token::table.filter(user_token::user_id.eq(user_id))).execute(conn)?;
                 }
                 if let Some(email) = body.email {
                     let action = if editing_self {
@@ -552,9 +535,7 @@ async fn update_impl(
         })
         .await?;
     connection_pool
-        .transaction(move |conn| {
-            UserInfo::new_from_id(conn, &ctx.config, user_id, params.fields, visibility)
-        })
+        .transaction(move |conn| UserInfo::new_from_id(conn, &ctx.config, user_id, params.fields, visibility))
         .await
         .map(Json)
 }
@@ -692,10 +673,7 @@ async fn delete(
             // Remove the custom avatar file; a leftover file must not fail
             // the account deletion, so only log cleanup errors.
             if let Err(err) = filesystem::delete_custom_avatar(&ctx.config, &user.name) {
-                tracing::warn!(
-                    "Unable to delete custom avatar for user {}: {err}",
-                    user.name
-                );
+                tracing::warn!("Unable to delete custom avatar for user {}: {err}", user.name);
             }
             Ok::<_, ApiError>(Json(()))
         })
@@ -721,9 +699,7 @@ mod test {
     use axum::http::header::AUTHORIZATION;
     use axum_test::TestServer;
     use diesel::dsl::exists;
-    use diesel::{
-        ExpressionMethods, PgConnection, QueryDsl, QueryResult, RunQueryDsl, SelectableHelper,
-    };
+    use diesel::{ExpressionMethods, PgConnection, QueryDsl, QueryResult, RunQueryDsl, SelectableHelper};
     use serde_json::{Value, json};
     use serial_test::{parallel, serial};
     use strum::IntoEnumIterator;
@@ -774,12 +750,7 @@ mod test {
         let last_edit_time = get_last_edit_time(&mut conn)?;
 
         verify_response(&format!("GET /user/{NAME}/?{FIELDS}"), "user/get").await?;
-        verify_response_with_user(
-            UserRank::Regular,
-            &format!("GET /user/{NAME}/?{FIELDS}"),
-            "user/get_self",
-        )
-        .await?;
+        verify_response_with_user(UserRank::Regular, &format!("GET /user/{NAME}/?{FIELDS}"), "user/get_self").await?;
 
         let new_last_edit_time = get_last_edit_time(&mut conn)?;
         assert_eq!(new_last_edit_time, last_edit_time);
@@ -845,8 +816,7 @@ mod test {
 
         verify_response(&format!("PUT /user/{NAME}/?{FIELDS}"), "user/edit").await?;
 
-        let (new_user, new_comment_count, new_favorite_count, new_upload_count) =
-            get_user_info(&mut conn)?;
+        let (new_user, new_comment_count, new_favorite_count, new_upload_count) = get_user_info(&mut conn)?;
         assert_eq!(new_user.id, user.id);
         assert_ne!(new_user.name, user.name);
         assert_eq!(new_user.password_hash, user.password_hash);
@@ -862,14 +832,9 @@ mod test {
         assert_eq!(new_upload_count, upload_count);
 
         let new_name = &new_user.name;
-        verify_response(
-            &format!("PUT /user/{new_name}/?{FIELDS}"),
-            "user/edit_restore",
-        )
-        .await?;
+        verify_response(&format!("PUT /user/{new_name}/?{FIELDS}"), "user/edit_restore").await?;
 
-        let (new_user, new_comment_count, new_favorite_count, new_upload_count) =
-            get_user_info(&mut conn)?;
+        let (new_user, new_comment_count, new_favorite_count, new_upload_count) = get_user_info(&mut conn)?;
         assert_eq!(new_user.id, user.id);
         assert_eq!(new_user.name, user.name);
         assert_eq!(new_user.password_hash, user.password_hash);
@@ -905,12 +870,7 @@ mod test {
 
         // Anonymous registration with an avatar must be rejected before any
         // avatar download or token fetch (M-01 regression test).
-        verify_response_with_user(
-            UserRank::Anonymous,
-            "POST /users",
-            "user/create_avatar_anonymous",
-        )
-        .await?;
+        verify_response_with_user(UserRank::Anonymous, "POST /users", "user/create_avatar_anonymous").await?;
 
         verify_response("PUT /user/regular_user", "user/edit_anonymous").await?;
         verify_response("PUT /user/regular_user", "user/edit_name_clash").await?;
@@ -923,27 +883,11 @@ mod test {
         verify_response("PUT /user/regular_user", "user/edit_missing_custom_avatar").await?;
 
         // User has permissions to edit/delete self, but not another
-        verify_response_with_user(
-            UserRank::Regular,
-            "PUT /user/power_user",
-            "user/edit_another",
-        )
-        .await?;
-        verify_response_with_user(
-            UserRank::Regular,
-            "DELETE /user/power_user",
-            "user/delete_another",
-        )
-        .await?;
+        verify_response_with_user(UserRank::Regular, "PUT /user/power_user", "user/edit_another").await?;
+        verify_response_with_user(UserRank::Regular, "DELETE /user/power_user", "user/delete_another").await?;
 
-        verify_response_with_user(UserRank::Regular, "POST /users", "user/create_higher_rank")
-            .await?;
-        verify_response_with_user(
-            UserRank::Regular,
-            "PUT /user/restricted_user",
-            "user/edit_higher_rank",
-        )
-        .await?;
+        verify_response_with_user(UserRank::Regular, "POST /users", "user/create_higher_rank").await?;
+        verify_response_with_user(UserRank::Regular, "PUT /user/restricted_user", "user/edit_higher_rank").await?;
 
         reset_sequence(ResourceType::User)?;
         Ok(())
@@ -959,8 +903,8 @@ mod test {
         let state = get_state();
         let (router, _) = crate::api::routes(state).split_for_parts();
         let app = NormalizePathLayer::trim_trailing_slash().layer(router);
-        let server = TestServer::new(ServiceExt::<Request>::into_make_service(app))
-            .expect("Test server must be constructible");
+        let server =
+            TestServer::new(ServiceExt::<Request>::into_make_service(app)).expect("Test server must be constructible");
 
         let boundary = "test_boundary";
         let metadata = r#"{"version":"2025-01-17T06:25:08.461692853Z"}"#;
@@ -996,21 +940,14 @@ mod test {
         let app_state = get_state();
         let (router, _) = api::routes(app_state).split_for_parts();
         let app = NormalizePathLayer::trim_trailing_slash().layer(router);
-        let server = TestServer::new(ServiceExt::<Request>::into_make_service(app))
-            .expect("Test server must be constructible");
+        let server =
+            TestServer::new(ServiceExt::<Request>::into_make_service(app)).expect("Test server must be constructible");
         let auth = header::basic_credentials_for("administrator", TEST_PASSWORD);
 
         let body = json!({"name": "wh_user", "password": "test_password", "rank": "regular"});
-        let response = server
-            .post("/users")
-            .add_header(AUTHORIZATION, &auth)
-            .json(&body)
-            .await;
+        let response = server.post("/users").add_header(AUTHORIZATION, &auth).json(&body).await;
         assert_eq!(response.status_code(), 200);
-        let name: String = response.json::<Value>()["name"]
-            .as_str()
-            .unwrap()
-            .to_string();
+        let name: String = response.json::<Value>()["name"].as_str().unwrap().to_string();
 
         let mut conn = get_connection()?;
         let snapshot: Snapshot = snapshot::table
@@ -1020,10 +957,7 @@ mod test {
         assert_eq!(snapshot.operation, ResourceOperation::Created);
         assert_eq!(snapshot.resource_type, ResourceType::User);
         assert_eq!(snapshot.resource_id, name.clone().into());
-        assert_eq!(
-            snapshot.data,
-            json!({"name": "wh_user", "rank": "regular", "avatar_style": "gravatar"})
-        );
+        assert_eq!(snapshot.data, json!({"name": "wh_user", "rank": "regular", "avatar_style": "gravatar"}));
 
         let dt: DateTime = user::table
             .select(user::last_edit_time)
@@ -1060,8 +994,8 @@ mod test {
 
         let (router, _) = api::routes(app_state).split_for_parts();
         let app = NormalizePathLayer::trim_trailing_slash().layer(router);
-        let server = TestServer::new(ServiceExt::<Request>::into_make_service(app))
-            .expect("Test server must be constructible");
+        let server =
+            TestServer::new(ServiceExt::<Request>::into_make_service(app)).expect("Test server must be constructible");
 
         // Create a user that will delete its own account
         let body = json!({"name": "doomed_user", "password": "test_password", "rank": "regular"});
@@ -1086,17 +1020,12 @@ mod test {
         assert_eq!(response.status_code(), 200);
 
         // User row is gone
-        let user_exists: bool = diesel::select(diesel::dsl::exists(
-            user::table.filter(user::name.eq("doomed_user")),
-        ))
-        .first(&mut conn)?;
+        let user_exists: bool =
+            diesel::select(diesel::dsl::exists(user::table.filter(user::name.eq("doomed_user")))).first(&mut conn)?;
         assert!(!user_exists);
 
         // Custom avatar file was removed with the account
-        assert!(
-            !avatar_path.exists(),
-            "custom avatar file should be removed on user deletion"
-        );
+        assert!(!avatar_path.exists(), "custom avatar file should be removed on user deletion");
 
         // Deletion snapshot exists; its user_id was nulled by the cascade
         let snapshot: Snapshot = snapshot::table

@@ -57,14 +57,8 @@ pub fn routes(state: AppState) -> OpenApiRouter {
             TraceLayer::new_for_http(),
             TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_mins(1)),
         ))
-        .route_layer(axum::middleware::from_fn_with_state(
-            state.clone(),
-            middleware::auth,
-        ))
-        .route_layer(axum::middleware::from_fn_with_state(
-            state.clone(),
-            middleware::post_to_webhooks,
-        ))
+        .route_layer(axum::middleware::from_fn_with_state(state.clone(), middleware::auth))
+        .route_layer(axum::middleware::from_fn_with_state(state.clone(), middleware::post_to_webhooks))
         .route_layer(axum::middleware::from_fn(middleware::log_error))
         .with_state(state)
         .fallback(|| async { (StatusCode::NOT_FOUND, "Route not found") })
@@ -72,11 +66,7 @@ pub fn routes(state: AppState) -> OpenApiRouter {
 
 /// Checks if `haystack` matches regex `regex_type`.
 /// Returns error if it does not match on the regex.
-pub fn verify_matches_regex(
-    config: &Config,
-    haystack: &str,
-    regex_type: RegexType,
-) -> ApiResult<()> {
+pub fn verify_matches_regex(config: &Config, haystack: &str, regex_type: RegexType) -> ApiResult<()> {
     config
         .regex(regex_type)
         .is_match(haystack)
@@ -174,9 +164,7 @@ where
     let value = i64::deserialize(deserializer)?;
     NonZeroI64::new(value)
         .filter(|&value| value.get() > 0)
-        .ok_or_else(|| {
-            serde::de::Error::invalid_value(serde::de::Unexpected::Signed(value), &"a nonzero i64")
-        })
+        .ok_or_else(|| serde::de::Error::invalid_value(serde::de::Unexpected::Signed(value), &"a nonzero i64"))
 }
 
 /// Upper bound on the `offset` pagination parameter. A request cannot force a
@@ -191,10 +179,7 @@ where
 {
     let value = i64::deserialize(deserializer)?;
     if value < 0 {
-        return Err(serde::de::Error::invalid_value(
-            serde::de::Unexpected::Signed(value),
-            &"a non-negative i64",
-        ));
+        return Err(serde::de::Error::invalid_value(serde::de::Unexpected::Signed(value), &"a non-negative i64"));
     }
     Ok(Some(value.min(MAX_OFFSET)))
 }
@@ -247,9 +232,7 @@ fn verify_version(current_version: DateTime, client_version: DateTime) -> ApiRes
         // Warn once so a production misconfiguration is visible in logs. The
         // test harness sets this variable deliberately, so skip test builds.
         static WARNED: LazyLock<()> = LazyLock::new(|| {
-            tracing::warn!(
-                "{DISABLE_VERSION_CHECK_ENV} is set; the optimistic concurrency check is disabled"
-            );
+            tracing::warn!("{DISABLE_VERSION_CHECK_ENV} is set; the optimistic concurrency check is disabled");
         });
         if cfg!(not(test)) {
             LazyLock::force(&WARNED);

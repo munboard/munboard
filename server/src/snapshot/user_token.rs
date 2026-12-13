@@ -5,19 +5,11 @@ use crate::model::user::UserToken;
 use diesel::{PgConnection, QueryResult};
 use serde_json::{Value, json};
 
-pub fn creation_snapshot(
-    conn: &mut PgConnection,
-    client: Client,
-    user_token: &UserToken,
-) -> QueryResult<()> {
+pub fn creation_snapshot(conn: &mut PgConnection, client: Client, user_token: &UserToken) -> QueryResult<()> {
     unary_snapshot(conn, client, user_token, ResourceOperation::Created)
 }
 
-pub fn deletion_snapshot(
-    conn: &mut PgConnection,
-    client: Client,
-    user_token: &UserToken,
-) -> QueryResult<()> {
+pub fn deletion_snapshot(conn: &mut PgConnection, client: Client, user_token: &UserToken) -> QueryResult<()> {
     unary_snapshot(conn, client, user_token, ResourceOperation::Deleted)
 }
 

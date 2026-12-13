@@ -18,18 +18,7 @@ use utoipa::ToSchema;
 /// Implements Small String Optimization (SSO), so it doesn't allocate if the length is 24 bytes or less.
 /// Ideal for strings that are typically short, such as tag names.
 #[derive(
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    Hash,
-    Serialize,
-    Deserialize,
-    AsExpression,
-    FromSqlRow,
-    ToSchema,
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, AsExpression, FromSqlRow, ToSchema,
 )]
 #[diesel(sql_type = Text, sql_type = Citext)]
 #[schema(value_type = String, description = "")]
@@ -100,9 +89,7 @@ where
     String: deserialize::FromSql<T, Pg>,
 {
     fn from_sql(value: PgValue<'_>) -> deserialize::Result<Self> {
-        CompactString::from_utf8(value.as_bytes())
-            .map(Self)
-            .map_err(Box::from)
+        CompactString::from_utf8(value.as_bytes()).map(Self).map_err(Box::from)
     }
 }
 

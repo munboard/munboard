@@ -3,12 +3,10 @@ use crate::app::{AppState, Context};
 use crate::db::AsyncConnectionPool;
 use axum::RequestPartsExt;
 use axum::extract::multipart::{Multipart as AxumMultipart, MultipartRejection};
-use axum::extract::rejection::{
-    JsonRejection, MissingJsonContentType, PathRejection, QueryRejection,
-};
+use axum::extract::rejection::{JsonRejection, MissingJsonContentType, PathRejection, QueryRejection};
 use axum::extract::{
-    Extension, FromRef, FromRequest, FromRequestParts, Json as AxumJson, Path as AxumPath,
-    Query as AxumQuery, Request, State,
+    Extension, FromRef, FromRequest, FromRequestParts, Json as AxumJson, Path as AxumPath, Query as AxumQuery, Request,
+    State,
 };
 use axum::http::header::CONTENT_TYPE;
 use axum::http::request::Parts;
@@ -81,9 +79,7 @@ where
 
     async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
         let content_type_header = req.headers().get(CONTENT_TYPE);
-        let content_type = content_type_header
-            .map(|value| value.to_str())
-            .transpose()?;
+        let content_type = content_type_header.map(|value| value.to_str()).transpose()?;
 
         if let Some(content_type) = content_type {
             if content_type.starts_with("application/json") {
@@ -99,9 +95,7 @@ where
                     .map_err(ApiError::from);
             }
         }
-        Err(ApiError::JsonRejection(
-            JsonRejection::MissingJsonContentType(MissingJsonContentType::default()),
-        ))
+        Err(ApiError::JsonRejection(JsonRejection::MissingJsonContentType(MissingJsonContentType::default())))
     }
 }
 

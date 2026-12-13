@@ -109,9 +109,8 @@ async fn send_reset_email(state: AppState, identifier: SmallString) -> ApiResult
         .first::<(i64, SmallString, Option<SmallString>, Option<String>, Option<DateTime>)>(conn.as_mut())
         .optional()?;
 
-    let (user_id, username, user_email) = match user_info {
-        Some((user_id, username, Some(email), _, _)) => (user_id, username, email),
-        _ => return Ok(()),
+    let Some((user_id, username, Some(user_email), _, _)) = user_info else {
+        return Ok(());
     };
 
     let user_mailbox = match Address::from_str(&user_email) {
@@ -148,7 +147,7 @@ async fn send_reset_email(state: AppState, identifier: SmallString) -> ApiResult
 
     // Build the message before reserving the token. A malformed message must
     // not leave a token that prevents a later request from trying again.
-    let email = match Message::builder()
+    let Ok(email) = Message::builder()
         .from(smtp_info.from.clone())
         .to(user_mailbox.clone())
         .subject(format!("Password reset for {site_name}"))
@@ -162,9 +161,9 @@ async fn send_reset_email(state: AppState, identifier: SmallString) -> ApiResult
                     <p>Otherwise, please ignore this email.</p>
                 </body>
             </html>"
-        )) {
-        Ok(email) => email,
-        Err(_) => return Ok(()),
+        ))
+    else {
+        return Ok(());
     };
 
     let inserted = state

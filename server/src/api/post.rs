@@ -1552,7 +1552,7 @@ mod test {
     fn reverse_search_min_similarity_is_validated() {
         let valid = serde_json::from_value::<super::ReverseSearchParams>(serde_json::json!({
             "minSimilarity": 100,
-            "fields": "",
+            "fields": "id",
         }))
         .expect("A 100 percent similarity threshold should be accepted");
         assert_eq!(valid.min_similarity, Some(100));
@@ -1560,7 +1560,7 @@ mod test {
         assert!(
             serde_json::from_value::<super::ReverseSearchParams>(serde_json::json!({
                 "minSimilarity": 101,
-                "fields": "",
+                "fields": "id",
             }))
             .is_err()
         );

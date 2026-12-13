@@ -1,0 +1,37 @@
+#!/bin/sh
+set -eu
+
+repo_root=$(git rev-parse --show-toplevel)
+
+if ! git diff --cached --name-only --diff-filter=ACMR | grep -Eq '^server/.*\.rs$'; then
+    exit 0
+fi
+
+if ! command -v docker >/dev/null 2>&1; then
+    echo "Rust formatting check requires Docker." >&2
+    exit 1
+fi
+
+if ! docker info >/dev/null 2>&1; then
+    echo "Docker is unavailable. Start Docker and ensure your user can access its daemon." >&2
+    exit 1
+fi
+
+rust_version=$(sed -n 's/^ARG RUST_VERSION=//p' "$repo_root/server/Dockerfile" | head -n 1)
+if [ -z "$rust_version" ]; then
+    echo "Could not read RUST_VERSION from server/Dockerfile." >&2
+    exit 1
+fi
+
+image="munboard-rustfmt:$rust_version"
+docker build --quiet \
+    --build-arg "RUST_VERSION=$rust_version" \
+    --target rustfmt \
+    --tag "$image" \
+    --file "$repo_root/server/Dockerfile" \
+    "$repo_root/server"
+
+docker run --rm \
+    --volume "$repo_root/server:/opt/app:ro" \
+    --workdir /opt/app \
+    "$image" cargo fmt -- --check

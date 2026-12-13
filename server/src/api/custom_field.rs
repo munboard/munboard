@@ -49,11 +49,11 @@ async fn list(
 
     connection_pool
         .transaction(move |conn| {
-            let all_custom_fields: Vec<CustomField> = custom_field::table
-                .order(custom_field::name)
-                .load(conn)?;
-            CustomFieldInfo::new_batch(conn, all_custom_fields, resource.fields)
-                .map(|results| UnpagedResponse { results })
+            let all_custom_fields: Vec<CustomField> =
+                custom_field::table.order(custom_field::name).load(conn)?;
+            Ok::<_, diesel::result::Error>(UnpagedResponse {
+                results: CustomFieldInfo::new_batch(all_custom_fields, resource.fields),
+            })
         })
         .await
         .map(Json)
@@ -88,9 +88,7 @@ async fn get(
                 .first(conn)
                 .optional()?
                 .ok_or(ApiError::NotFound(ResourceType::CustomField))?;
-            CustomFieldInfo::new(conn, cf, params.fields)
-                .map(Json)
-                .map_err(ApiError::from)
+            Ok::<_, ApiError>(Json(CustomFieldInfo::new(cf, params.fields)))
         })
         .await
 }
@@ -147,10 +145,7 @@ async fn create(
             Ok::<_, ApiError>(cf)
         })
         .await?;
-    connection_pool
-        .transaction(move |conn| CustomFieldInfo::new(conn, custom_field, params.fields))
-        .await
-        .map(Json)
+    Ok(Json(CustomFieldInfo::new(custom_field, params.fields)))
 }
 
 /// Request body for updating a custom field.
@@ -231,10 +226,7 @@ async fn update(
             Ok::<_, ApiError>(new_cf)
         })
         .await?;
-    connection_pool
-        .transaction(move |conn| CustomFieldInfo::new(conn, updated_cf, params.fields))
-        .await
-        .map(Json)
+    Ok(Json(CustomFieldInfo::new(updated_cf, params.fields)))
 }
 
 /// Deletes a custom field.

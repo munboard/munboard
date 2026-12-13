@@ -74,6 +74,9 @@ RUN readelf -d ffmpeg | grep -q "NEEDED" \
 FROM lukemathwalker/cargo-chef:${CHEF_VERSION}-rust-${RUST_VERSION}-alpine${ALPINE_VERSION} AS chef
 WORKDIR /opt/app
 
+FROM chef AS rustfmt
+RUN rustup component add rustfmt
+
 # Create recipe of crate dependencies
 FROM chef AS planner
 COPY . .

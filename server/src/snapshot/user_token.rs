@@ -2,38 +2,22 @@ use crate::auth::Client;
 use crate::model::enums::{ResourceOperation, ResourceType};
 use crate::model::snapshot::NewSnapshot;
 use crate::model::user::UserToken;
-use crate::snapshot;
 use diesel::{PgConnection, QueryResult};
 use serde_json::{Value, json};
 
-pub fn creation_snapshot(conn: &mut PgConnection, client: Client, user_token: &UserToken) -> QueryResult<()> {
+pub fn creation_snapshot(
+    conn: &mut PgConnection,
+    client: Client,
+    user_token: &UserToken,
+) -> QueryResult<()> {
     unary_snapshot(conn, client, user_token, ResourceOperation::Created)
 }
 
-pub fn modification_snapshot(
+pub fn deletion_snapshot(
     conn: &mut PgConnection,
     client: Client,
-    old: &UserToken,
-    new: &UserToken,
+    user_token: &UserToken,
 ) -> QueryResult<()> {
-    assert_eq!(old.id, new.id);
-
-    let old_data = snapshot_data(old);
-    let new_data = snapshot_data(new);
-    if let Some(data) = snapshot::value_diff(old_data, new_data) {
-        NewSnapshot {
-            user_id: client.id,
-            operation: ResourceOperation::Modified,
-            resource_type: ResourceType::UserToken,
-            resource_id: old.id.to_string().into(),
-            data,
-        }
-        .insert(conn)?;
-    }
-    Ok(())
-}
-
-pub fn deletion_snapshot(conn: &mut PgConnection, client: Client, user_token: &UserToken) -> QueryResult<()> {
     unary_snapshot(conn, client, user_token, ResourceOperation::Deleted)
 }
 

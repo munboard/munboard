@@ -12,7 +12,8 @@ use std::time::Duration;
 use tokio::net::lookup_host;
 use url::Url;
 
-fn is_private_ipv4(ip: &Ipv4Addr) -> bool {
+#[allow(clippy::match_same_arms)]
+fn is_private_ipv4(ip: Ipv4Addr) -> bool {
     let octets = ip.octets();
     match (octets[0], octets[1], octets[2]) {
         (0, _, _) => true,          // 0.0.0.0/8, including the unspecified/broadcast address
@@ -31,13 +32,13 @@ fn is_private_ipv4(ip: &Ipv4Addr) -> bool {
 
 fn is_private_ip(addr: &IpAddr) -> bool {
     match addr {
-        IpAddr::V4(ip) => is_private_ipv4(ip),
+        IpAddr::V4(ip) => is_private_ipv4(*ip),
         IpAddr::V6(ip) => {
             ip.is_loopback()
                 || ip.is_unspecified()
                 || (ip.segments()[0] & 0xfe00) == 0xfc00 // fc00::/7 ULA
                 || (ip.segments()[0] & 0xffc0) == 0xfe80 // fe80::/10 link-local
-                || ip.to_ipv4_mapped().is_some_and(|ip| is_private_ipv4(&ip))
+                || ip.to_ipv4_mapped().is_some_and(is_private_ipv4)
         }
     }
 }

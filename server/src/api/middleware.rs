@@ -154,8 +154,10 @@ pub async fn post_to_webhooks(State(state): State<AppState>, request: Request, n
         };
 
         for snapshot in new_snapshots {
-            let user_name = snapshot.user_id.and_then(|uid| user_names.get(&uid).cloned());
-            post_snapshot(&state, snapshot, user_ip.clone(), user_name);
+            let user_name = snapshot
+                .user_id
+                .and_then(|uid| user_names.get(&uid).cloned());
+            post_snapshot(&state, snapshot, user_ip.as_deref(), user_name.as_deref());
         }
     }
 
@@ -177,7 +179,12 @@ pub fn initialize_snapshot_counter(conn: &mut PgConnection) -> QueryResult<()> {
 static LAST_POSTED_SNAPSHOT: AtomicI64 = AtomicI64::new(i64::MAX);
 
 /// Sends `snapshot` data to webhooks if it hasn't already been posted by another thread.
-fn post_snapshot(state: &AppState, snapshot: Snapshot, user_ip: Option<String>, user_name: Option<String>) {
+fn post_snapshot(
+    state: &AppState,
+    snapshot: Snapshot,
+    user_ip: Option<&str>,
+    user_name: Option<&str>,
+) {
     loop {
         let last_posted_snapshot = LAST_POSTED_SNAPSHOT.load(Ordering::SeqCst);
         if snapshot.id <= last_posted_snapshot {
@@ -194,7 +201,12 @@ fn post_snapshot(state: &AppState, snapshot: Snapshot, user_ip: Option<String>, 
 
     let snapshot = Arc::new(snapshot);
     for url in &state.config.webhooks {
-        tokio::spawn(post_to_webhook(url.clone(), Arc::clone(&snapshot), user_ip.clone(), user_name.clone()));
+        tokio::spawn(post_to_webhook(
+            url.clone(),
+            Arc::clone(&snapshot),
+            user_ip.map(str::to_owned),
+            user_name.map(str::to_owned),
+        ));
     }
 }
 

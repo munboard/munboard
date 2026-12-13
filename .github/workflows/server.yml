@@ -4,10 +4,12 @@ on:
     branches: [master]
     paths:
       - "server/**"
+      - ".github/workflows/server.yml"
   pull_request:
     branches: [master]
     paths:
       - "server/**"
+      - ".github/workflows/server.yml"
 defaults:
   run:
     working-directory: server
@@ -26,6 +28,7 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
+          toolchain: 1.94.0
           components: clippy
 
       - name: Run Clippy
@@ -42,6 +45,7 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
+          toolchain: 1.94.0
           components: rustfmt
 
       - name: Run rustfmt
@@ -96,6 +100,8 @@ jobs:
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.94.0
 
       - name: Run tests
         run: cargo test -- --nocapture

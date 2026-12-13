@@ -223,8 +223,10 @@ const USERS: &[NewUser] = &[
 /// Seeds user tokens with both a BLAKE3 hash and an AES-256-GCM ciphertext of
 /// each token value, matching the test config's encryption key.
 fn create_user_tokens(conn: &mut PgConnection, config: &Config) -> QueryResult<()> {
+    type UserTokenSeed = (Uuid, i64, Option<&'static str>, bool, Option<DateTime>);
+
     let token_key = config.token_encryption_key();
-    let tokens: [(Uuid, i64, Option<&str>, bool, Option<DateTime>); 3] = [
+    let tokens: [UserTokenSeed; 3] = [
         (TEST_TOKEN, 5, Some("This is a test token"), true, None),
         (
             EXPIRED_TOKEN,

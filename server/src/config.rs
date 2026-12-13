@@ -285,6 +285,7 @@ pub struct PublicConfig {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct Config {
     pub data_dir: PathBuf,
     pub data_url: String,

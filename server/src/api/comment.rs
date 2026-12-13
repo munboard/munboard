@@ -13,7 +13,9 @@ use crate::search::{Builder, preferences};
 use crate::snapshot;
 use crate::time::DateTime;
 use diesel::dsl::exists;
-use diesel::{ExpressionMethods, Insertable, OptionalExtension, PgConnection, QueryDsl, RunQueryDsl};
+use diesel::{
+    ExpressionMethods, Insertable, OptionalExtension, PgConnection, QueryDsl, RunQueryDsl,
+};
 use serde::Deserialize;
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -88,7 +90,12 @@ async fn list(
                 offset,
                 limit,
                 total,
-                results: CommentInfo::new_batch_from_ids(conn, &ctx, &selected_comments, resource.fields)?,
+                results: CommentInfo::new_batch_from_ids(
+                    conn,
+                    &ctx,
+                    &selected_comments,
+                    resource.fields,
+                )?,
             }))
         })
         .await
@@ -224,12 +231,20 @@ async fn update(
                 .ok_or(ApiError::NotFound(ResourceType::Comment))?;
             api::verify_version(old_comment.last_edit_time, body.version)?;
 
-            let client_owns_comment = client.id == old_comment.user_id && old_comment.user_id.is_some();
-            let required_rank = if client_owns_comment { edit_own } else { edit_any };
+            let client_owns_comment =
+                client.id == old_comment.user_id && old_comment.user_id.is_some();
+            let required_rank = if client_owns_comment {
+                edit_own
+            } else {
+                edit_any
+            };
             api::verify_privilege(client, required_rank)?;
 
             let new_comment: Comment = diesel::update(comment::table.find(comment_id))
-                .set((comment::text.eq(body.text.as_str()), comment::last_edit_time.eq(DateTime::now())))
+                .set((
+                    comment::text.eq(body.text.as_str()),
+                    comment::last_edit_time.eq(DateTime::now()),
+                ))
                 .get_result(conn)?;
 
             snapshot::comment::modification_snapshot(conn, client, &old_comment, &new_comment)?;
@@ -338,7 +353,8 @@ async fn delete(
 }
 
 fn verify_visibility(conn: &mut PgConnection, ctx: &Context, comment_id: i64) -> ApiResult<()> {
-    let comment_exists: bool = diesel::select(exists(comment::table.find(comment_id))).first(conn)?;
+    let comment_exists: bool =
+        diesel::select(exists(comment::table.find(comment_id))).first(conn)?;
     if !comment_exists {
         return Err(ApiError::NotFound(ResourceType::Comment));
     }
@@ -361,7 +377,9 @@ mod test {
     use crate::model::comment::Comment;
     use crate::model::enums::{ResourceOperation, ResourceType, UserRank};
     use crate::model::snapshot::Snapshot;
-    use crate::schema::{comment, comment_statistics, database_statistics, snapshot, user, user_statistics};
+    use crate::schema::{
+        comment, comment_statistics, database_statistics, snapshot, user, user_statistics,
+    };
     use crate::search::comment::Token;
     use crate::test::*;
     use crate::time::DateTime;
@@ -370,7 +388,9 @@ mod test {
     use axum::http::header::AUTHORIZATION;
     use axum_test::TestServer;
     use diesel::dsl::exists;
-    use diesel::{ExpressionMethods, PgConnection, QueryDsl, QueryResult, RunQueryDsl, SelectableHelper};
+    use diesel::{
+        ExpressionMethods, PgConnection, QueryDsl, QueryResult, RunQueryDsl, SelectableHelper,
+    };
     use serde_json::{Value, json};
     use serial_test::{parallel, serial};
     use strum::IntoEnumIterator;
@@ -385,7 +405,11 @@ mod test {
     async fn list() -> ApiResult<()> {
         const QUERY: &str = "GET /comments/?query";
         const PARAMS: &str = "-sort:id&limit=40&fields=id";
-        verify_response(&format!("{QUERY}=-sort:id&limit=40{FIELDS}"), "comment/list").await?;
+        verify_response(
+            &format!("{QUERY}=-sort:id&limit=40{FIELDS}"),
+            "comment/list",
+        )
+        .await?;
 
         let filter_table = crate::search::comment::filter_table();
         for token in Token::iter() {
@@ -420,7 +444,11 @@ mod test {
         let mut conn = get_connection()?;
         let last_edit_time = get_last_edit_time(&mut conn)?;
 
-        verify_response(&format!("GET /comment/{COMMENT_ID}/?{FIELDS}"), "comment/get").await?;
+        verify_response(
+            &format!("GET /comment/{COMMENT_ID}/?{FIELDS}"),
+            "comment/get",
+        )
+        .await?;
 
         let new_last_edit_time = get_last_edit_time(&mut conn)?;
         assert_eq!(new_last_edit_time, last_edit_time);
@@ -464,7 +492,8 @@ mod test {
         verify_response(&format!("DELETE /comment/{comment_id}"), "comment/delete").await?;
 
         let (new_comment_count, new_admin_comment_count) = get_comment_counts(&mut conn)?;
-        let has_comment: bool = diesel::select(exists(comment::table.find(comment_id))).first(&mut conn)?;
+        let has_comment: bool =
+            diesel::select(exists(comment::table.find(comment_id))).first(&mut conn)?;
         assert_eq!(new_comment_count, comment_count);
         assert_eq!(new_admin_comment_count, admin_comment_count);
         assert!(!has_comment);
@@ -486,7 +515,11 @@ mod test {
         let mut conn = get_connection()?;
         let (comment, score) = get_comment_info(&mut conn)?;
 
-        verify_response(&format!("PUT /comment/{COMMENT_ID}/?{FIELDS}"), "comment/edit").await?;
+        verify_response(
+            &format!("PUT /comment/{COMMENT_ID}/?{FIELDS}"),
+            "comment/edit",
+        )
+        .await?;
 
         let (new_comment, new_score) = get_comment_info(&mut conn)?;
         assert_ne!(new_comment.text, comment.text);
@@ -494,7 +527,11 @@ mod test {
         assert!(new_comment.last_edit_time > comment.last_edit_time);
         assert_eq!(new_score, score);
 
-        verify_response(&format!("PUT /comment/{COMMENT_ID}/?{FIELDS}"), "comment/edit_restore").await?;
+        verify_response(
+            &format!("PUT /comment/{COMMENT_ID}/?{FIELDS}"),
+            "comment/edit_restore",
+        )
+        .await?;
 
         let (new_comment, new_score) = get_comment_info(&mut conn)?;
         assert_eq!(new_comment.text, comment.text);
@@ -519,19 +556,31 @@ mod test {
         let mut conn = get_connection()?;
         let (score, last_edit_time) = get_comment_info(&mut conn)?;
 
-        verify_response(&format!("PUT /comment/{COMMENT_ID}/score/?{FIELDS}"), "comment/like").await?;
+        verify_response(
+            &format!("PUT /comment/{COMMENT_ID}/score/?{FIELDS}"),
+            "comment/like",
+        )
+        .await?;
 
         let (new_score, new_last_edit_time) = get_comment_info(&mut conn)?;
         assert_eq!(new_score, score + 1);
         assert_eq!(new_last_edit_time, last_edit_time);
 
-        verify_response(&format!("PUT /comment/{COMMENT_ID}/score/?{FIELDS}"), "comment/dislike").await?;
+        verify_response(
+            &format!("PUT /comment/{COMMENT_ID}/score/?{FIELDS}"),
+            "comment/dislike",
+        )
+        .await?;
 
         let (new_score, new_last_edit_time) = get_comment_info(&mut conn)?;
         assert_eq!(new_score, score - 1);
         assert_eq!(new_last_edit_time, last_edit_time);
 
-        verify_response(&format!("PUT /comment/{COMMENT_ID}/score/?{FIELDS}"), "comment/remove_score").await?;
+        verify_response(
+            &format!("PUT /comment/{COMMENT_ID}/score/?{FIELDS}"),
+            "comment/remove_score",
+        )
+        .await?;
 
         let (new_score, new_last_edit_time) = get_comment_info(&mut conn)?;
         assert_eq!(new_score, score);
@@ -548,7 +597,12 @@ mod test {
             "comment/list_with_preferences",
         )
         .await?;
-        verify_response_with_user(UserRank::Anonymous, "GET /comment/1", "comment/get_with_preferences").await
+        verify_response_with_user(
+            UserRank::Anonymous,
+            "GET /comment/1",
+            "comment/get_with_preferences",
+        )
+        .await
     }
 
     #[tokio::test]
@@ -561,10 +615,20 @@ mod test {
         verify_response("DELETE /comment/99", "comment/delete_nonexistent").await?;
 
         verify_response("PUT /comment/1/score", "comment/invalid_rating").await?;
-        verify_response_with_user(UserRank::Anonymous, "PUT /comment/1/score", "comment/rating_anonymously").await?;
+        verify_response_with_user(
+            UserRank::Anonymous,
+            "PUT /comment/1/score",
+            "comment/rating_anonymously",
+        )
+        .await?;
 
         // User has permission to delete own comment, but not another's
-        verify_response_with_user(UserRank::Regular, "DELETE /comment/2", "comment/delete_another").await?;
+        verify_response_with_user(
+            UserRank::Regular,
+            "DELETE /comment/2",
+            "comment/delete_another",
+        )
+        .await?;
 
         reset_sequence(ResourceType::Comment)?;
         Ok(())
@@ -604,7 +668,7 @@ mod test {
             .select(comment::last_edit_time)
             .first(&mut conn)?;
         let response = server
-            .delete(&format!("/comment/{}", comment_id))
+            .delete(&format!("/comment/{comment_id}"))
             .add_header(AUTHORIZATION, &auth)
             .json(&json!({"version": dt}))
             .await;

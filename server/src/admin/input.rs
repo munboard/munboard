@@ -61,7 +61,12 @@ impl<E> EnumCompleter<E> {
 impl<E: IntoEnumIterator + Into<&'static str>> Completer for EnumCompleter<E> {
     type Candidate = Pair;
 
-    fn complete(&self, line: &str, pos: usize, _ctx: &Context<'_>) -> rustyline::Result<(usize, Vec<Pair>)> {
+    fn complete(
+        &self,
+        line: &str,
+        pos: usize,
+        _ctx: &Context<'_>,
+    ) -> rustyline::Result<(usize, Vec<Pair>)> {
         // Find the start of the current word
         let start = line[..pos].rfind(' ').map_or(0, |i| i + 1);
         let prefix = &line[start..pos];
@@ -90,7 +95,9 @@ pub fn create_editor<E>() -> Editor<EnumCompleter<E>, DefaultHistory>
 where
     E: IntoEnumIterator + Into<&'static str>,
 {
-    let editor_config = Config::builder().completion_type(CompletionType::List).build();
+    let editor_config = Config::builder()
+        .completion_type(CompletionType::List)
+        .build();
     let mut editor = Editor::with_config(editor_config).expect("Must be able to construct editor");
     editor.set_helper(Some(EnumCompleter::new()));
     editor
@@ -100,19 +107,27 @@ pub fn create_mock_editor<E>() -> Editor<EnumCompleter<E>, DefaultHistory>
 where
     E: IntoEnumIterator + Into<&'static str>,
 {
-    let editor_config = Config::builder().completion_type(CompletionType::List).build();
+    let editor_config = Config::builder()
+        .completion_type(CompletionType::List)
+        .build();
     let mut editor = Editor::with_config(editor_config).expect("Must be able to construct editor");
     editor.set_helper(Some(EnumCompleter::mocked()));
     editor
 }
 
 /// Prompts the user for input with message `prompt` and reads resulting input.
-pub fn read<E>(prompt: &str, editor: &mut Editor<EnumCompleter<E>, DefaultHistory>) -> Result<String, CancelType>
+pub fn read<E>(
+    prompt: &str,
+    editor: &mut Editor<EnumCompleter<E>, DefaultHistory>,
+) -> Result<String, CancelType>
 where
     E: IntoEnumIterator + Into<&'static str>,
 {
     loop {
-        if let Some(response_count) = editor.helper_mut().and_then(|helper| helper.response_count.as_mut()) {
+        if let Some(response_count) = editor
+            .helper_mut()
+            .and_then(|helper| helper.response_count.as_mut())
+        {
             let result = match response_count {
                 0 => Ok(String::new()),
                 _ => Err(CancelType::Stop),
@@ -154,8 +169,11 @@ where
 /// Repeatedly performs some `function` that prompts for user input until it returns
 /// either [`LoopState::Stop`] or [`LoopState::Exit`], the latter of which terminates
 /// the program immediately.
-pub fn user_input_loop<F, E>(state: &AppState, editor: &mut Editor<EnumCompleter<E>, DefaultHistory>, mut function: F)
-where
+pub fn user_input_loop<F, E>(
+    state: &AppState,
+    editor: &mut Editor<EnumCompleter<E>, DefaultHistory>,
+    mut function: F,
+) where
     F: FnMut(&AppState, &mut Editor<EnumCompleter<E>, DefaultHistory>) -> AdminResult<()>,
     E: IntoEnumIterator + Into<&'static str>,
 {
@@ -188,7 +206,11 @@ fn print_info() {
     println!("Tasks:");
     for task in AdminTask::iter() {
         let name: &str = task.into();
-        println!("  {:task_spacing$} {}", name, task.get_message().unwrap_or_default());
+        println!(
+            "  {:task_spacing$} {}",
+            name,
+            task.get_message().unwrap_or_default()
+        );
     }
     println!();
     println!("Post Selection:");
@@ -197,7 +219,9 @@ fn print_info() {
     println!();
     println!("    Example: 100..500 -tag::tagme");
     println!();
-    println!("  This will operate on all posts with an ID between 100 and 500 that aren't tagged with `tagme`.");
+    println!(
+        "  This will operate on all posts with an ID between 100 and 500 that aren't tagged with `tagme`."
+    );
     println!();
     println!("Tip: Press Ctrl+C to gracefully cancel a running task.");
     println!();

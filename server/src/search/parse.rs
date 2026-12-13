@@ -92,8 +92,12 @@ fn wildcard_pattern(condition: &str) -> String {
 pub fn time_condition(condition: &str) -> ApiResult<Condition<Range<DateTime>>> {
     if let Some(split_str) = condition.split_once("..") {
         return match split_str {
-            (left, "") => parse_time(left).map(Condition::GreaterEq).map_err(ApiError::from),
-            ("", right) => parse_time(right).map(Condition::LessEq).map_err(ApiError::from),
+            (left, "") => parse_time(left)
+                .map(Condition::GreaterEq)
+                .map_err(ApiError::from),
+            ("", right) => parse_time(right)
+                .map(Condition::LessEq)
+                .map_err(ApiError::from),
             (left, right) => Ok(Condition::Range(parse_time(left)?..parse_time(right)?)),
         };
     }
@@ -115,7 +119,9 @@ where
         return match split_str {
             (left, "") => Ok(Condition::GreaterEq(left.parse().map_err(Box::from)?)),
             ("", right) => Ok(Condition::LessEq(right.parse().map_err(Box::from)?)),
-            (left, right) => Ok(Condition::Range(left.parse().map_err(Box::from)?..right.parse().map_err(Box::from)?)),
+            (left, right) => Ok(Condition::Range(
+                left.parse().map_err(Box::from)?..right.parse().map_err(Box::from)?,
+            )),
         };
     }
     values(condition).map(Condition::Values)
@@ -174,10 +180,15 @@ impl<'a, P: Pattern> Iterator for SplitUnescaped<'a, P> {
         // `self.start` on a char boundary even for multi-byte whitespace such
         // as NBSP (U+00A0) or U+3000; stepping by one byte would land
         // mid-codepoint and panic on the next slice.
-        self.start = self.end + self.text[self.end..].chars().next().map_or(0, char::len_utf8);
+        self.start = self.end
+            + self.text[self.end..]
+                .chars()
+                .next()
+                .map_or(0, char::len_utf8);
 
         let (head, remainder) = self.text.split_at(self.start);
-        self.end = next_unescaped_split(remainder, self.pattern).unwrap_or(remainder.len()) + head.len();
+        self.end =
+            next_unescaped_split(remainder, self.pattern).unwrap_or(remainder.len()) + head.len();
 
         Some(next)
     }
@@ -267,12 +278,16 @@ fn parse_time(time: &str) -> Result<Range<DateTime>, TimeParsingError> {
         return Err(TimeParsingError::TooManyArgs);
     }
 
-    let start_date =
-        DateTime::from_date(year, month.unwrap_or(Month::January), day.unwrap_or(1)).map_err(TimeParsingError::from)?;
+    let start_date = DateTime::from_date(year, month.unwrap_or(Month::January), day.unwrap_or(1))
+        .map_err(TimeParsingError::from)?;
     let end_date = if day.is_some() {
         start_date.saturating_add(Duration::DAY)
     } else if let Some(month) = month {
-        let end_year = if month == Month::December { year + 1 } else { year };
+        let end_year = if month == Month::December {
+            year + 1
+        } else {
+            year
+        };
         let next_month = Date::from_calendar_date(end_year, month.next(), 1).unwrap_or(Date::MAX);
         OffsetDateTime::new_utc(next_month, Time::MIDNIGHT)
     } else {
@@ -302,12 +317,30 @@ mod test {
         let jul = Month::July;
         let aug = Month::August;
 
-        assert_eq!(parse_time("1970")?, DateTime::from_date(1970, jan, 1)?..DateTime::from_date(1971, jan, 1)?);
-        assert_eq!(parse_time("2024")?, DateTime::from_date(2024, jan, 1)?..DateTime::from_date(2025, jan, 1)?);
-        assert_eq!(parse_time("2024-7")?, DateTime::from_date(2024, jul, 1)?..DateTime::from_date(2024, aug, 1)?);
-        assert_eq!(parse_time("2024-7-11")?, DateTime::from_date(2024, jul, 11)?..DateTime::from_date(2024, jul, 12)?);
-        assert_eq!(parse_time("2024-07-11")?, DateTime::from_date(2024, jul, 11)?..DateTime::from_date(2024, jul, 12)?);
-        assert_eq!(parse_time("2024-2-29")?, DateTime::from_date(2024, feb, 29)?..DateTime::from_date(2024, mar, 1)?);
+        assert_eq!(
+            parse_time("1970")?,
+            DateTime::from_date(1970, jan, 1)?..DateTime::from_date(1971, jan, 1)?
+        );
+        assert_eq!(
+            parse_time("2024")?,
+            DateTime::from_date(2024, jan, 1)?..DateTime::from_date(2025, jan, 1)?
+        );
+        assert_eq!(
+            parse_time("2024-7")?,
+            DateTime::from_date(2024, jul, 1)?..DateTime::from_date(2024, aug, 1)?
+        );
+        assert_eq!(
+            parse_time("2024-7-11")?,
+            DateTime::from_date(2024, jul, 11)?..DateTime::from_date(2024, jul, 12)?
+        );
+        assert_eq!(
+            parse_time("2024-07-11")?,
+            DateTime::from_date(2024, jul, 11)?..DateTime::from_date(2024, jul, 12)?
+        );
+        assert_eq!(
+            parse_time("2024-2-29")?,
+            DateTime::from_date(2024, feb, 29)?..DateTime::from_date(2024, mar, 1)?
+        );
 
         assert!(parse_time("").is_err());
         assert!(parse_time("2000-01-01-01").is_err());
@@ -328,33 +361,64 @@ mod test {
         assert_eq!(condition("1")?, Condition::Values(vec![1]));
         assert_eq!(condition("-137")?, Condition::Values(vec![-137]));
         assert_eq!(condition("0,1,2,3")?, Condition::Values(vec![0, 1, 2, 3]));
-        assert_eq!(condition("-4,-1,0,0,70,6")?, Condition::Values(vec![-4, -1, 0, 0, 70, 6]));
+        assert_eq!(
+            condition("-4,-1,0,0,70,6")?,
+            Condition::Values(vec![-4, -1, 0, 0, 70, 6])
+        );
         assert_eq!(condition("7..")?, Condition::GreaterEq(7));
         assert_eq!(condition("..7")?, Condition::LessEq(7));
         assert_eq!(condition("0..1")?, Condition::Range(0..1));
         assert_eq!(condition("-10..5")?, Condition::Range(-10..5));
 
-        assert_eq!(str_condition("str"), StrCondition::Regular(Condition::Values(vec!["str".into()])));
+        assert_eq!(
+            str_condition("str"),
+            StrCondition::Regular(Condition::Values(vec!["str".into()]))
+        );
         assert_eq!(
             str_condition("a,b,c"),
             StrCondition::Regular(Condition::Values(vec!["a".into(), "b".into(), "c".into()]))
         );
 
-        assert_eq!(str_condition("a.."), StrCondition::Regular(Condition::GreaterEq("a".into())));
-        assert_eq!(str_condition("..z"), StrCondition::Regular(Condition::LessEq("z".into())));
-        assert_eq!(str_condition("a..z"), StrCondition::Regular(Condition::Range("a".into().."z".into())));
-        assert_eq!(str_condition("*str*"), StrCondition::WildCard("%str%".into()));
-        assert_eq!(str_condition("a*,*b,*c*"), StrCondition::WildCard("a%,%b,%c%".into()));
-        assert_eq!(str_condition("*a..b"), StrCondition::WildCard("%a..b".into()));
+        assert_eq!(
+            str_condition("a.."),
+            StrCondition::Regular(Condition::GreaterEq("a".into()))
+        );
+        assert_eq!(
+            str_condition("..z"),
+            StrCondition::Regular(Condition::LessEq("z".into()))
+        );
+        assert_eq!(
+            str_condition("a..z"),
+            StrCondition::Regular(Condition::Range("a".into().."z".into()))
+        );
+        assert_eq!(
+            str_condition("*str*"),
+            StrCondition::WildCard("%str%".into())
+        );
+        assert_eq!(
+            str_condition("a*,*b,*c*"),
+            StrCondition::WildCard("a%,%b,%c%".into())
+        );
+        assert_eq!(
+            str_condition("*a..b"),
+            StrCondition::WildCard("%a..b".into())
+        );
 
-        assert_eq!(condition("safe")?, Condition::Values(vec![PostSafety::Safe]));
-        assert_eq!(condition("safe..unsafe")?, Condition::Range(PostSafety::Safe..PostSafety::Unsafe));
+        assert_eq!(
+            condition("safe")?,
+            Condition::Values(vec![PostSafety::Safe])
+        );
+        assert_eq!(
+            condition("safe..unsafe")?,
+            Condition::Range(PostSafety::Safe..PostSafety::Unsafe)
+        );
         Ok(())
     }
 
     #[test]
     fn split_unescaped() {
-        let mut without_escapes = SplitUnescaped::new("The quick brown fox jumps over the lazy dog.", IsWhitespace);
+        let mut without_escapes =
+            SplitUnescaped::new("The quick brown fox jumps over the lazy dog.", IsWhitespace);
         assert_eq!(without_escapes.next(), Some("The"));
         assert_eq!(without_escapes.next(), Some("quick"));
         assert_eq!(without_escapes.next(), Some("brown"));
@@ -366,7 +430,10 @@ mod test {
         assert_eq!(without_escapes.next(), Some("dog."));
         assert_eq!(without_escapes.next(), None);
 
-        let mut with_escapes = SplitUnescaped::new("The quick\\ brown\\ fox jumps over the lazy\\ dog.", IsWhitespace);
+        let mut with_escapes = SplitUnescaped::new(
+            "The quick\\ brown\\ fox jumps over the lazy\\ dog.",
+            IsWhitespace,
+        );
         assert_eq!(with_escapes.next(), Some("The"));
         assert_eq!(with_escapes.next(), Some("quick\\ brown\\ fox"));
         assert_eq!(with_escapes.next(), Some("jumps"));
@@ -435,14 +502,33 @@ mod test {
         // Commas with an even number of backslashes behind it shouldn't be escaped
         assert_eq!(
             str_condition("a\\\\,b\\\\\\,c\\\\\\\\,d"),
-            StrCondition::Regular(Condition::Values(vec!["a\\".into(), "b\\,c\\\\".into(), "d".into()]))
+            StrCondition::Regular(Condition::Values(vec![
+                "a\\".into(),
+                "b\\,c\\\\".into(),
+                "d".into()
+            ]))
         );
 
         // Check that ranged conditions are escaped properly
-        assert_eq!(str_condition("a\\..b"), StrCondition::Regular(Condition::Values(vec!["a..b".into()])));
-        assert_eq!(str_condition("a\\\\..b"), StrCondition::Regular(Condition::Range("a\\".into().."b".into())));
-        assert_eq!(str_condition("\\..."), StrCondition::Regular(Condition::GreaterEq(".".into())));
-        assert_eq!(str_condition("..\\."), StrCondition::Regular(Condition::LessEq(".".into())));
-        assert_eq!(str_condition("\\\\..."), StrCondition::Regular(Condition::Range("\\".into()..".".into())));
+        assert_eq!(
+            str_condition("a\\..b"),
+            StrCondition::Regular(Condition::Values(vec!["a..b".into()]))
+        );
+        assert_eq!(
+            str_condition("a\\\\..b"),
+            StrCondition::Regular(Condition::Range("a\\".into().."b".into()))
+        );
+        assert_eq!(
+            str_condition("\\..."),
+            StrCondition::Regular(Condition::GreaterEq(".".into()))
+        );
+        assert_eq!(
+            str_condition("..\\."),
+            StrCondition::Regular(Condition::LessEq(".".into()))
+        );
+        assert_eq!(
+            str_condition("\\\\..."),
+            StrCondition::Regular(Condition::Range("\\".into()..".".into()))
+        );
     }
 }

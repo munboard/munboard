@@ -94,7 +94,10 @@ impl<T: PrimInt + AddAssign> Iterator for IRectIter<T> {
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
-        let size = self.rect.total_points().and_then(|size| usize::try_from(size).ok());
+        let size = self
+            .rect
+            .total_points()
+            .and_then(|size| usize::try_from(size).ok());
         (size.unwrap_or(usize::MAX), size)
     }
 }
@@ -220,8 +223,14 @@ mod test {
         // Case 3: Regions are disjoint
         let region_a = IRect::new_centered_square(origin, 10);
         let region_b = IRect::new_centered_square(IPoint2::new(12, 12), 1);
-        assert_eq!(IRect::intersection(region_a, region_b).total_points(), Some(0));
-        assert_eq!(IRect::intersection(region_b, region_a).total_points(), Some(0));
+        assert_eq!(
+            IRect::intersection(region_a, region_b).total_points(),
+            Some(0)
+        );
+        assert_eq!(
+            IRect::intersection(region_b, region_a).total_points(),
+            Some(0)
+        );
     }
 
     #[test]

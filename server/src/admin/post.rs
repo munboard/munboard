@@ -21,56 +21,68 @@ use tracing::{error, info, warn};
 /// checksum with the checksum of the post content in its current state.
 /// Meant to detect file corruption or silent modification.
 pub fn check_integrity(state: &AppState, editor: &mut PostEditor) {
-    input::user_input_loop(state, editor, |state: &AppState, editor: &mut PostEditor| {
-        let post_ids = user_query(state, editor)?;
+    input::user_input_loop(
+        state,
+        editor,
+        |state: &AppState, editor: &mut PostEditor| {
+            let post_ids = user_query(state, editor)?;
 
-        let _timer = Timer::new("check_integrity");
-        let progress = ProgressReporter::new("Posts checked", PRINT_INTERVAL);
-        let failures = ProgressReporter::new("Integrity checks failed", None);
-        post_ids
-            .into_par_iter()
-            .try_for_each(|post_id| check_integrity_in_parallel(state, post_id, &progress, &failures))?;
-        failures.report();
-        Ok(())
-    });
+            let _timer = Timer::new("check_integrity");
+            let progress = ProgressReporter::new("Posts checked", PRINT_INTERVAL);
+            let failures = ProgressReporter::new("Integrity checks failed", None);
+            post_ids.into_par_iter().try_for_each(|post_id| {
+                check_integrity_in_parallel(state, post_id, &progress, &failures)
+            })?;
+            failures.report();
+            Ok(())
+        },
+    );
 }
 
 /// Recomputes posts checksums.
 /// Useful when the way we compute checksums changes.
 pub fn recompute_checksums(state: &AppState, editor: &mut PostEditor) {
-    input::user_input_loop(state, editor, |state: &AppState, editor: &mut PostEditor| {
-        let post_ids = user_query(state, editor)?;
+    input::user_input_loop(
+        state,
+        editor,
+        |state: &AppState, editor: &mut PostEditor| {
+            let post_ids = user_query(state, editor)?;
 
-        let _timer = Timer::new("recompute_checksums");
-        let progress = ProgressReporter::new("Checksums computed", PRINT_INTERVAL);
-        let duplicate_count = ProgressReporter::new("Duplicates found", PRINT_INTERVAL);
-        post_ids
-            .into_par_iter()
-            .try_for_each(|post_id| recompute_checksum_in_parallel(state, post_id, &progress, &duplicate_count))?;
-        duplicate_count.report();
-        Ok(())
-    });
+            let _timer = Timer::new("recompute_checksums");
+            let progress = ProgressReporter::new("Checksums computed", PRINT_INTERVAL);
+            let duplicate_count = ProgressReporter::new("Duplicates found", PRINT_INTERVAL);
+            post_ids.into_par_iter().try_for_each(|post_id| {
+                recompute_checksum_in_parallel(state, post_id, &progress, &duplicate_count)
+            })?;
+            duplicate_count.report();
+            Ok(())
+        },
+    );
 }
 
 /// Recomputes both post signatures and signature indexes.
 /// Useful when the post signature parameters change.
 pub fn recompute_signatures(state: &AppState, editor: &mut PostEditor) {
-    input::user_input_loop(state, editor, |state: &AppState, editor: &mut PostEditor| {
-        let post_ids = user_query(state, editor)?;
+    input::user_input_loop(
+        state,
+        editor,
+        |state: &AppState, editor: &mut PostEditor| {
+            let post_ids = user_query(state, editor)?;
 
-        // Update signature version only after a successful data retrieval.
-        // We do this before actually recomputing signatures so that server
-        // can continue running during computation.
-        diesel::update(database_statistics::table)
-            .set(database_statistics::signature_version.eq(SIGNATURE_VERSION))
-            .execute(&mut state.connection_pool.get_blocking()?)?;
+            // Update signature version only after a successful data retrieval.
+            // We do this before actually recomputing signatures so that server
+            // can continue running during computation.
+            diesel::update(database_statistics::table)
+                .set(database_statistics::signature_version.eq(SIGNATURE_VERSION))
+                .execute(&mut state.connection_pool.get_blocking()?)?;
 
-        let _timer = Timer::new("recompute_signatures");
-        let progress = ProgressReporter::new("Signatures computed", PRINT_INTERVAL);
-        post_ids
-            .into_par_iter()
-            .try_for_each(|post_id| recompute_signature_in_parallel(state, post_id, &progress))
-    });
+            let _timer = Timer::new("recompute_signatures");
+            let progress = ProgressReporter::new("Signatures computed", PRINT_INTERVAL);
+            post_ids
+                .into_par_iter()
+                .try_for_each(|post_id| recompute_signature_in_parallel(state, post_id, &progress))
+        },
+    );
 }
 
 /// Recomputes post signature indexes.
@@ -79,41 +91,53 @@ pub fn recompute_signatures(state: &AppState, editor: &mut PostEditor) {
 /// This is much faster than recomputing the signatures, as this function doesn't require
 /// reading post content from disk.
 pub fn recompute_indexes(state: &AppState, editor: &mut PostEditor) {
-    input::user_input_loop(state, editor, |state: &AppState, editor: &mut PostEditor| {
-        let post_ids = user_query(state, editor)?;
+    input::user_input_loop(
+        state,
+        editor,
+        |state: &AppState, editor: &mut PostEditor| {
+            let post_ids = user_query(state, editor)?;
 
-        let _timer = Timer::new("recompute_indexes");
-        let progress = ProgressReporter::new("Indexes computed", PRINT_INTERVAL);
-        post_ids
-            .into_par_iter()
-            .try_for_each(|post_id| recompute_index_in_parallel(state, post_id, &progress))
-    });
+            let _timer = Timer::new("recompute_indexes");
+            let progress = ProgressReporter::new("Indexes computed", PRINT_INTERVAL);
+            post_ids
+                .into_par_iter()
+                .try_for_each(|post_id| recompute_index_in_parallel(state, post_id, &progress))
+        },
+    );
 }
 
 /// Recomputes post types.
 /// Meant to apply changes to existing posts when post type definitions change.
 pub fn recompute_post_types(state: &AppState, editor: &mut PostEditor) {
-    input::user_input_loop(state, editor, |state: &AppState, editor: &mut PostEditor| {
-        let post_ids = user_query(state, editor)?;
+    input::user_input_loop(
+        state,
+        editor,
+        |state: &AppState, editor: &mut PostEditor| {
+            let post_ids = user_query(state, editor)?;
 
-        let _timer = Timer::new("recompute_post_types");
-        let progress = ProgressReporter::new("Post types computed", PRINT_INTERVAL);
-        post_ids
-            .into_par_iter()
-            .try_for_each(|post_id| recompute_post_type_in_parallel(state, post_id, &progress))
-    });
+            let _timer = Timer::new("recompute_post_types");
+            let progress = ProgressReporter::new("Post types computed", PRINT_INTERVAL);
+            post_ids
+                .into_par_iter()
+                .try_for_each(|post_id| recompute_post_type_in_parallel(state, post_id, &progress))
+        },
+    );
 }
 
 pub fn regenerate_thumbnails(state: &AppState, editor: &mut PostEditor) {
-    input::user_input_loop(state, editor, |state: &AppState, editor: &mut PostEditor| {
-        let post_ids = user_query(state, editor)?;
+    input::user_input_loop(
+        state,
+        editor,
+        |state: &AppState, editor: &mut PostEditor| {
+            let post_ids = user_query(state, editor)?;
 
-        let _timer = Timer::new("regenerate_thumbnails");
-        let progress = ProgressReporter::new("Thumbnails regenerated", PRINT_INTERVAL);
-        post_ids
-            .into_par_iter()
-            .try_for_each(|post_id| regenerate_thumbnail_in_parallel(state, post_id, &progress))
-    });
+            let _timer = Timer::new("regenerate_thumbnails");
+            let progress = ProgressReporter::new("Thumbnails regenerated", PRINT_INTERVAL);
+            post_ids
+                .into_par_iter()
+                .try_for_each(|post_id| regenerate_thumbnail_in_parallel(state, post_id, &progress))
+        },
+    );
 }
 
 /// Checks content integrity for post with id `post_id`. Designed to operate in a parallel iterator.
@@ -150,7 +174,9 @@ fn check_integrity_in_parallel(
     };
 
     if checksum != file_checksum {
-        warn!("Post {post_id} failed integrity check. The file may have been corrupted or silently modified.");
+        warn!(
+            "Post {post_id} failed integrity check. The file may have been corrupted or silently modified."
+        );
         failures.increment();
     }
     progress.increment();
@@ -158,7 +184,11 @@ fn check_integrity_in_parallel(
 }
 
 /// Recomputes index for post with id `post_id`. Designed to operate in a parallel iterator.
-fn recompute_index_in_parallel(state: &AppState, post_id: i64, progress: &ProgressReporter) -> AdminResult<()> {
+fn recompute_index_in_parallel(
+    state: &AppState,
+    post_id: i64,
+    progress: &ProgressReporter,
+) -> AdminResult<()> {
     admin::is_cancelled()?;
 
     let mut conn = state.connection_pool.get_blocking()?;
@@ -247,7 +277,11 @@ fn recompute_checksum_in_parallel(
 }
 
 /// Recomputes signature for post with id `post_id`. Designed to operate in a parallel iterator.
-fn recompute_signature_in_parallel(state: &AppState, post_id: i64, progress: &ProgressReporter) -> AdminResult<()> {
+fn recompute_signature_in_parallel(
+    state: &AppState,
+    post_id: i64,
+    progress: &ProgressReporter,
+) -> AdminResult<()> {
     admin::is_cancelled()?;
 
     let mut conn = state.connection_pool.get_blocking()?;
@@ -283,7 +317,8 @@ fn recompute_signature_in_parallel(state: &AppState, post_id: i64, progress: &Pr
             return Ok(0);
         }
 
-        let signature_exists: bool = diesel::select(exists(post_signature::table.find(post_id))).first(conn)?;
+        let signature_exists: bool =
+            diesel::select(exists(post_signature::table.find(post_id))).first(conn)?;
         if signature_exists {
             diesel::update(post_signature::table.find(post_id))
                 .set((
@@ -310,7 +345,11 @@ fn recompute_signature_in_parallel(state: &AppState, post_id: i64, progress: &Pr
 }
 
 /// Recomputes post type for post with id `post_id`. Designed to operate in a parallel iterator.
-fn recompute_post_type_in_parallel(state: &AppState, post_id: i64, progress: &ProgressReporter) -> AdminResult<()> {
+fn recompute_post_type_in_parallel(
+    state: &AppState,
+    post_id: i64,
+    progress: &ProgressReporter,
+) -> AdminResult<()> {
     admin::is_cancelled()?;
 
     let mut conn = state.connection_pool.get_blocking()?;
@@ -349,7 +388,11 @@ fn recompute_post_type_in_parallel(state: &AppState, post_id: i64, progress: &Pr
 }
 
 /// Regenerates thumbnail for post with id `post_id`. Designed to operate in a parallel iterator.
-fn regenerate_thumbnail_in_parallel(state: &AppState, post_id: i64, progress: &ProgressReporter) -> AdminResult<()> {
+fn regenerate_thumbnail_in_parallel(
+    state: &AppState,
+    post_id: i64,
+    progress: &ProgressReporter,
+) -> AdminResult<()> {
     admin::is_cancelled()?;
 
     let mut conn = state.connection_pool.get_blocking()?;
@@ -376,7 +419,12 @@ fn regenerate_thumbnail_in_parallel(state: &AppState, post_id: i64, progress: &P
             return Ok(());
         }
     };
-    if let Err(err) = update::post::thumbnail(&mut conn, &post_hash, &thumbnail, ThumbnailCategory::Generated) {
+    if let Err(err) = update::post::thumbnail(
+        &mut conn,
+        &post_hash,
+        &thumbnail,
+        ThumbnailCategory::Generated,
+    ) {
         error!("Cannot save thumbnail for post {post_id} for reason: {err}");
     } else {
         progress.increment();
@@ -387,8 +435,10 @@ fn regenerate_thumbnail_in_parallel(state: &AppState, post_id: i64, progress: &P
 fn user_query(state: &AppState, editor: &mut PostEditor) -> AdminResult<Vec<i64>> {
     loop {
         let ctx = state.clone().make_context(admin::client());
-        let user_input =
-            input::read("Select posts (leave blank to select all, enter \"done\" when finished): ", editor)?;
+        let user_input = input::read(
+            "Select posts (leave blank to select all, enter \"done\" when finished): ",
+            editor,
+        )?;
         match QueryBuilder::new_with_anonymous_token(&ctx, &user_input, Token::Id) {
             Err(err) => error!("Could not parse query for reason: {err}"),
             Ok(mut builder) => {

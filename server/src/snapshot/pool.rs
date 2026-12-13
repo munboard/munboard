@@ -7,7 +7,9 @@ use crate::schema::{pool_category, pool_name, pool_post, pool_subpool};
 use crate::snapshot;
 use crate::string::{LargeString, SmallString};
 use crate::time::DateTime;
-use diesel::{ExpressionMethods, OptionalExtension, PgConnection, QueryDsl, QueryResult, RunQueryDsl};
+use diesel::{
+    ExpressionMethods, OptionalExtension, PgConnection, QueryDsl, QueryResult, RunQueryDsl,
+};
 use serde::Serialize;
 use serde_json::json;
 

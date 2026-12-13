@@ -1,7 +1,7 @@
 use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce};
-use rand::rngs::OsRng;
 use rand::RngCore;
+use rand::rngs::OsRng;
 use thiserror::Error;
 
 /// Nonce length for AES-256-GCM (96 bits).
@@ -41,7 +41,11 @@ pub fn encrypt(key: &[u8; 32], token: &str) -> (Vec<u8>, Vec<u8>) {
 }
 
 /// Decrypts `ciphertext` using the given `nonce`.
-pub fn decrypt(key: &[u8; 32], nonce: &[u8], ciphertext: &[u8]) -> Result<String, TokenCryptoError> {
+pub fn decrypt(
+    key: &[u8; 32],
+    nonce: &[u8],
+    ciphertext: &[u8],
+) -> Result<String, TokenCryptoError> {
     let cipher = Aes256Gcm::new(key.into());
     let plaintext = cipher
         .decrypt(Nonce::from_slice(nonce), ciphertext)

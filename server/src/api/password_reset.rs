@@ -50,7 +50,10 @@ pub fn routes() -> OpenApiRouter<AppState> {
         (status = 409, description = "A password reset link is already active", body = crate::api::error::ErrorResponse),
     ),
 )]
-async fn request_reset(State(state): State<AppState>, Path(identifier): Path<SmallString>) -> ApiResult<Json<()>> {
+async fn request_reset(
+    State(state): State<AppState>,
+    Path(identifier): Path<SmallString>,
+) -> ApiResult<Json<()>> {
     // SMTP must be configured for a reset email to exist at all. This check is
     // config-level and identical for every identifier, so it cannot be used to
     // enumerate users.
@@ -94,7 +97,7 @@ async fn request_reset(State(state): State<AppState>, Path(identifier): Path<Sma
 ///
 /// A still-valid pending token is never overwritten and no duplicate email is
 /// sent. The no-overwrite guard and the token insert share one transaction, so
-/// two rapid requests cannot both win: PostgreSQL rechecks the WHERE clause of
+/// two rapid requests cannot both win: `PostgreSQL` rechecks the WHERE clause of
 /// a waiting UPDATE against the committed row, only the first insert matches,
 /// and the second skips the email. SMTP failures clear this request's token
 /// reservation and are logged without surfacing in the response.
@@ -104,9 +107,21 @@ async fn send_reset_email(state: AppState, identifier: SmallString) -> ApiResult
     let mut conn = state.connection_pool.get().await?;
 
     let user_info = user::table
-        .select((user::id, user::name, user::email, user::password_reset_token, user::password_reset_expires))
+        .select((
+            user::id,
+            user::name,
+            user::email,
+            user::password_reset_token,
+            user::password_reset_expires,
+        ))
         .filter(user::name.eq(&identifier).or(user::email.eq(&identifier)))
-        .first::<(i64, SmallString, Option<SmallString>, Option<String>, Option<DateTime>)>(conn.as_mut())
+        .first::<(
+            i64,
+            SmallString,
+            Option<SmallString>,
+            Option<String>,
+            Option<DateTime>,
+        )>(conn.as_mut())
         .optional()?;
 
     let Some((user_id, username, Some(user_email), _, _)) = user_info else {
@@ -180,7 +195,10 @@ async fn send_reset_email(state: AppState, identifier: SmallString) -> ApiResult
                         ),
                     ),
                 )
-                .set((user::password_reset_token.eq(&stored_token_hash), user::password_reset_expires.eq(expires)))
+                .set((
+                    user::password_reset_token.eq(&stored_token_hash),
+                    user::password_reset_expires.eq(expires),
+                ))
                 .execute(conn)
             }
         })
@@ -196,10 +214,12 @@ async fn send_reset_email(state: AppState, identifier: SmallString) -> ApiResult
     let smtp_password = smtp_info.password.clone();
     let smtp_port = smtp_info.port;
     let smtp_result = tokio::task::spawn_blocking(move || {
-        let mut smtp_builder = SmtpTransport::relay(&smtp_host)
-            .map_err(|err| format!("Unable to build SMTP transport for password reset email: {err}"))?;
+        let mut smtp_builder = SmtpTransport::relay(&smtp_host).map_err(|err| {
+            format!("Unable to build SMTP transport for password reset email: {err}")
+        })?;
         if let (Some(username), Some(password)) = (smtp_username.as_ref(), smtp_password.as_ref()) {
-            smtp_builder = smtp_builder.credentials(Credentials::new(username.to_string(), password.to_string()));
+            smtp_builder = smtp_builder
+                .credentials(Credentials::new(username.to_string(), password.to_string()));
         }
         if let Some(port) = smtp_port {
             smtp_builder = smtp_builder.port(port);
@@ -227,12 +247,18 @@ async fn send_reset_email(state: AppState, identifier: SmallString) -> ApiResult
             .transaction({
                 let stored_token_hash = stored_token_hash.clone();
                 move |conn| {
-                    diesel::update(user::table.filter(
-                        user::id.eq(user_id)
-                            .and(user::password_reset_token.eq(&stored_token_hash))
-                            .and(user::password_reset_expires.eq(expires)),
+                    diesel::update(
+                        user::table.filter(
+                            user::id
+                                .eq(user_id)
+                                .and(user::password_reset_token.eq(&stored_token_hash))
+                                .and(user::password_reset_expires.eq(expires)),
+                        ),
+                    )
+                    .set((
+                        user::password_reset_token.eq(None::<String>),
+                        user::password_reset_expires.eq(None::<DateTime>),
                     ))
-                    .set((user::password_reset_token.eq(None::<String>), user::password_reset_expires.eq(None::<DateTime>)))
                     .execute(conn)
                 }
             })
@@ -260,7 +286,10 @@ fn generate_temporary_password(length: u8) -> String {
 
     let rng = &mut OsRng;
     (0..length)
-        .map(|_| b'!' + u8::try_from(rng.next_u32() % u32::from(NUM_CHARACTERS)).expect("NUM_CHARACTERS is <= u8::MAX"))
+        .map(|_| {
+            b'!' + u8::try_from(rng.next_u32() % u32::from(NUM_CHARACTERS))
+                .expect("NUM_CHARACTERS is <= u8::MAX")
+        })
         .map(char::from)
         .collect()
 }
@@ -300,10 +329,22 @@ async fn reset_password(
             // fails with UnauthorizedPasswordReset instead of both succeeding
             // (TOCTOU, I-2).
             let (user_id, _name, _email, stored_token, expires) = user::table
-                .select((user::id, user::name, user::email, user::password_reset_token, user::password_reset_expires))
+                .select((
+                    user::id,
+                    user::name,
+                    user::email,
+                    user::password_reset_token,
+                    user::password_reset_expires,
+                ))
                 .filter(user::name.eq(&username))
                 .for_update()
-                .first::<(i64, SmallString, Option<SmallString>, Option<String>, Option<DateTime>)>(conn)
+                .first::<(
+                    i64,
+                    SmallString,
+                    Option<SmallString>,
+                    Option<String>,
+                    Option<DateTime>,
+                )>(conn)
                 .optional()?
                 .ok_or(ApiError::UnauthorizedPasswordReset)?;
 
@@ -321,7 +362,10 @@ async fn reset_password(
             }
 
             diesel::update(user::table.find(user_id))
-                .set((user::password_reset_token.eq(None::<String>), user::password_reset_expires.eq(None::<DateTime>)))
+                .set((
+                    user::password_reset_token.eq(None::<String>),
+                    user::password_reset_expires.eq(None::<DateTime>),
+                ))
                 .execute(conn)?;
 
             let temporary_password = generate_temporary_password(TEMPORARY_PASSWORD_LENGTH);
@@ -329,12 +373,16 @@ async fn reset_password(
             let salt = SaltString::generate(&mut OsRng);
             let hash = password::hash_password(&state.config, &temporary_password, &salt)?;
             diesel::update(user::table.find(user_id))
-                .set((user::password_salt.eq(salt.as_str()), user::password_hash.eq(hash)))
+                .set((
+                    user::password_salt.eq(salt.as_str()),
+                    user::password_hash.eq(hash),
+                ))
                 .execute(conn)?;
 
             // Revoke all of the user's API tokens so that a stolen token does
             // not survive a password reset.
-            diesel::delete(user_token::table.filter(user_token::user_id.eq(user_id))).execute(conn)?;
+            diesel::delete(user_token::table.filter(user_token::user_id.eq(user_id)))
+                .execute(conn)?;
 
             Ok(Json(NewPassword {
                 password: temporary_password,
@@ -372,14 +420,38 @@ mod test {
     #[tokio::test]
     #[parallel]
     async fn error() -> ApiResult<()> {
-        verify_response("GET /password-reset/no_one", "password_reset/request_for_nonexistent_user").await?;
-        verify_response("POST /password-reset/nobody", "password_reset/confirm_for_nonexistent_user").await?;
+        verify_response(
+            "GET /password-reset/no_one",
+            "password_reset/request_for_nonexistent_user",
+        )
+        .await?;
+        verify_response(
+            "POST /password-reset/nobody",
+            "password_reset/confirm_for_nonexistent_user",
+        )
+        .await?;
 
         verify_response("GET /password-reset/moderator", "password_reset/no_email").await?;
-        verify_response("GET /password-reset/restricted_user", "password_reset/invalid_email").await?;
-        verify_response("GET /password-reset/regular_user", "password_reset/reset_disabled").await?;
-        verify_response("POST /password-reset/regular_user", "password_reset/invalid_token").await?;
-        verify_response("POST /password-reset/regular_user", "password_reset/missing_token").await?;
+        verify_response(
+            "GET /password-reset/restricted_user",
+            "password_reset/invalid_email",
+        )
+        .await?;
+        verify_response(
+            "GET /password-reset/regular_user",
+            "password_reset/reset_disabled",
+        )
+        .await?;
+        verify_response(
+            "POST /password-reset/regular_user",
+            "password_reset/invalid_token",
+        )
+        .await?;
+        verify_response(
+            "POST /password-reset/regular_user",
+            "password_reset/missing_token",
+        )
+        .await?;
         Ok(())
     }
 
@@ -395,9 +467,16 @@ mod test {
 
         // Create a throwaway user to reset the password for
         let body = json!({"name": "reset_user", "password": "test_password", "rank": "regular"});
-        let response = server.post("/users").add_header(AUTHORIZATION, &auth).json(&body).await;
+        let response = server
+            .post("/users")
+            .add_header(AUTHORIZATION, &auth)
+            .json(&body)
+            .await;
         assert_eq!(response.status_code(), 200);
-        let name: String = response.json::<Value>()["name"].as_str().unwrap().to_string();
+        let name: String = response.json::<Value>()["name"]
+            .as_str()
+            .unwrap()
+            .to_string();
 
         let mut conn = get_connection()?;
         let user_id: i64 = user::table
@@ -435,8 +514,12 @@ mod test {
         assert!(response.json::<Value>()["password"].is_string());
 
         // The API token must have been revoked (M-03 regression test)
-        let token_exists: bool = diesel::select(exists(user_token::table.find(api_token))).first(&mut conn)?;
-        assert!(!token_exists, "API tokens must be revoked on password reset");
+        let token_exists: bool =
+            diesel::select(exists(user_token::table.find(api_token))).first(&mut conn)?;
+        assert!(
+            !token_exists,
+            "API tokens must be revoked on password reset"
+        );
 
         // Clean up the throwaway user
         let dt: DateTime = user::table
@@ -457,13 +540,17 @@ mod test {
     async fn request_reset_returns_conflict_for_active_token() -> ApiResult<()> {
         let mut app_state = get_state();
         app_state.config = std::sync::Arc::new({
-            let mut config = config::test_config(Some("password_reset/request_for_nonexistent_user"));
+            let mut config =
+                config::test_config(Some("password_reset/request_for_nonexistent_user"));
             config.smtp = Some(SmtpConfig {
                 host: SmallString::new("127.0.0.1"),
                 port: Some(1),
                 username: None,
                 password: None,
-                from: Mailbox::new(None, Address::from_str("noreply@example.com").expect("valid test address")),
+                from: Mailbox::new(
+                    None,
+                    Address::from_str("noreply@example.com").expect("valid test address"),
+                ),
             });
             config
         });
@@ -494,25 +581,33 @@ mod test {
         );
 
         diesel::update(user::table.filter(user::name.eq("regular_user")))
-            .set((user::password_reset_token.eq(None::<String>), user::password_reset_expires.eq(None::<DateTime>)))
+            .set((
+                user::password_reset_token.eq(None::<String>),
+                user::password_reset_expires.eq(None::<DateTime>),
+            ))
             .execute(&mut conn)?;
         Ok(())
     }
 
     #[tokio::test]
     #[serial]
-    async fn request_reset_cleans_token_after_smtp_failure_for_username_and_email() -> ApiResult<()> {
+    async fn request_reset_cleans_token_after_smtp_failure_for_username_and_email() -> ApiResult<()>
+    {
         let mut app_state = get_state();
         // Point SMTP at a port that fails immediately so the background task
         // deterministically exercises failure cleanup.
         app_state.config = std::sync::Arc::new({
-            let mut config = config::test_config(Some("password_reset/request_for_nonexistent_user"));
+            let mut config =
+                config::test_config(Some("password_reset/request_for_nonexistent_user"));
             config.smtp = Some(SmtpConfig {
                 host: SmallString::new("127.0.0.1"),
                 port: Some(1),
                 username: None,
                 password: None,
-                from: Mailbox::new(None, Address::from_str("noreply@example.com").expect("valid test address")),
+                from: Mailbox::new(
+                    None,
+                    Address::from_str("noreply@example.com").expect("valid test address"),
+                ),
             });
             config
         });
@@ -522,7 +617,9 @@ mod test {
             .expect("Test server must be constructible");
 
         let mut conn = get_connection()?;
-        let expired = Some(DateTime::from(time::OffsetDateTime::now_utc() - time::Duration::hours(1)));
+        let expired = Some(DateTime::from(
+            time::OffsetDateTime::now_utc() - time::Duration::hours(1),
+        ));
 
         // Preserve coverage for username lookup and verify that a failed send
         // removes the reservation made by that background task.
@@ -547,7 +644,10 @@ mod test {
             }
             tokio::time::sleep(std::time::Duration::from_millis(25)).await;
         }
-        assert!(username_token.is_none(), "failed SMTP send left a username reset token");
+        assert!(
+            username_token.is_none(),
+            "failed SMTP send left a username reset token"
+        );
 
         // Resolve the account by email, not username, and verify cleanup on
         // the email lookup path too.
@@ -572,7 +672,10 @@ mod test {
             }
             tokio::time::sleep(std::time::Duration::from_millis(25)).await;
         }
-        assert!(email_token.is_none(), "failed SMTP send left an email reset token");
+        assert!(
+            email_token.is_none(),
+            "failed SMTP send left an email reset token"
+        );
 
         // A still-valid token must not be replaced by a later request, which
         // also prevents sending a second reset email for the same token.
@@ -596,7 +699,10 @@ mod test {
 
         // Keep the shared test database reusable for other tests.
         diesel::update(user::table.filter(user::email.eq("email@domain.com")))
-            .set((user::password_reset_token.eq(None::<String>), user::password_reset_expires.eq(None::<DateTime>)))
+            .set((
+                user::password_reset_token.eq(None::<String>),
+                user::password_reset_expires.eq(None::<DateTime>),
+            ))
             .execute(&mut conn)?;
         Ok(())
     }

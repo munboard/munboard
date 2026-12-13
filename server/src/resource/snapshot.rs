@@ -280,13 +280,19 @@ impl SnapshotInfo {
         snapshot_ids: &[i64],
         fields: Mask<Field>,
     ) -> QueryResult<Vec<Self>> {
-        let unordered_snapshots = snapshot::table.filter(snapshot::id.eq_any(snapshot_ids)).load(conn)?;
+        let unordered_snapshots = snapshot::table
+            .filter(snapshot::id.eq_any(snapshot_ids))
+            .load(conn)?;
         let snapshots = resource::order_as(unordered_snapshots, snapshot_ids);
         Self::new_batch(conn, config, snapshots, fields)
     }
 }
 
-fn get_users(conn: &mut PgConnection, config: &Config, snapshots: &[Snapshot]) -> QueryResult<Vec<Option<MicroUser>>> {
+fn get_users(
+    conn: &mut PgConnection,
+    config: &Config,
+    snapshots: &[Snapshot],
+) -> QueryResult<Vec<Option<MicroUser>>> {
     let snapshot_ids: Vec<_> = snapshots.iter().map(Identifiable::id).collect();
     snapshot::table
         .inner_join(user::table)
@@ -296,7 +302,10 @@ fn get_users(conn: &mut PgConnection, config: &Config, snapshots: &[Snapshot]) -
         .map(|user_info| {
             resource::order_like(user_info, snapshots, |&(id, ..)| id)
                 .into_iter()
-                .map(|user_info| user_info.map(|(_, name, avatar_style)| MicroUser::new(config, name, avatar_style)))
+                .map(|user_info| {
+                    user_info
+                        .map(|(_, name, avatar_style)| MicroUser::new(config, name, avatar_style))
+                })
                 .collect()
         })
 }

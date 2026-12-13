@@ -89,29 +89,31 @@ pub async fn extract<const N: usize>(
 
         // Ensure metadata is JSON
         if file_info.is_none() && field.content_type() != Some("application/json") {
-            return Err(ApiError::JsonRejection(JsonRejection::MissingJsonContentType(
-                MissingJsonContentType::default(),
-            )));
+            return Err(ApiError::JsonRejection(
+                JsonRejection::MissingJsonContentType(MissingJsonContentType::default()),
+            ));
         }
 
-        match file_info {
-            Some((index, mime_type)) => {
-                files[index] = filesystem::save_uploaded_file(config, field, mime_type, Some(config.max_upload_size))
-                    .await
-                    .map(Some)?;
-            }
-            None => {
-                let mut total_bytes = 0usize;
-                let mut bytes = Vec::new();
-                while let Some(chunk) = field.chunk().await? {
-                    total_bytes += chunk.len();
-                    if total_bytes > MAX_METADATA_SIZE {
-                        return Err(ApiError::MetadataTooLarge(ByteSize(MAX_METADATA_SIZE)));
-                    }
-                    bytes.extend_from_slice(&chunk);
+        if let Some((index, mime_type)) = file_info {
+            files[index] = filesystem::save_uploaded_file(
+                config,
+                field,
+                mime_type,
+                Some(config.max_upload_size),
+            )
+            .await
+            .map(Some)?;
+        } else {
+            let mut total_bytes = 0usize;
+            let mut bytes = Vec::new();
+            while let Some(chunk) = field.chunk().await? {
+                total_bytes += chunk.len();
+                if total_bytes > MAX_METADATA_SIZE {
+                    return Err(ApiError::MetadataTooLarge(ByteSize(MAX_METADATA_SIZE)));
                 }
-                metadata = Some(bytes);
+                bytes.extend_from_slice(&chunk);
             }
+            metadata = Some(bytes);
         }
     }
     Ok(Body { files, metadata })
@@ -129,11 +131,16 @@ fn get_mime_type(field: &Field) -> ApiResult<MimeType> {
     let content_type = field.content_type().map(str::trim);
 
     match (extension, content_type) {
-        (Some(ext), None | Some("application/octet-stream")) => MimeType::from_extension(ext).map_err(ApiError::from),
+        (Some(ext), None | Some("application/octet-stream")) => {
+            MimeType::from_extension(ext).map_err(ApiError::from)
+        }
         (Some(ext), Some(content_type)) => {
             let mime_type = MimeType::from_extension(ext)?;
             if MimeType::from_str(content_type) != Ok(mime_type) {
-                return Err(ApiError::ContentTypeMismatch(mime_type, SmallString::new(content_type)));
+                return Err(ApiError::ContentTypeMismatch(
+                    mime_type,
+                    SmallString::new(content_type),
+                ));
             }
             Ok(mime_type)
         }
@@ -156,8 +163,12 @@ pub fn verify_magic_bytes(path: &Path, mime_type: MimeType) -> ApiResult<()> {
         MimeType::Jpeg => magic.starts_with(&[0xFF, 0xD8, 0xFF]),
         MimeType::Gif => magic.starts_with(b"GIF8"),
         MimeType::Bmp => magic.starts_with(b"BM"),
-        MimeType::Webp => magic.starts_with(b"RIFF") && magic.len() >= 12 && &magic[8..12] == b"WEBP",
-        MimeType::Mp4 | MimeType::Mov | MimeType::Avif => magic.len() >= 8 && &magic[4..8] == b"ftyp",
+        MimeType::Webp => {
+            magic.starts_with(b"RIFF") && magic.len() >= 12 && &magic[8..12] == b"WEBP"
+        }
+        MimeType::Mp4 | MimeType::Mov | MimeType::Avif => {
+            magic.len() >= 8 && &magic[4..8] == b"ftyp"
+        }
         MimeType::Webm => magic.starts_with(&[0x1A, 0x45, 0xDF, 0xA3]),
         MimeType::Pdf => magic.starts_with(b"%PDF"),
     };

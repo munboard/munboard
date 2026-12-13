@@ -48,7 +48,9 @@ impl<F: Into<u64>> BitOrAssign<F> for Mask<F> {
 
 impl<F: Copy + Into<u64>> From<&[F]> for Mask<F> {
     fn from(value: &[F]) -> Self {
-        value.iter().fold(Self::new(), |fields, &field| fields | field)
+        value
+            .iter()
+            .fold(Self::new(), |fields, &field| fields | field)
     }
 }
 
@@ -61,11 +63,15 @@ impl<F: Copy + Into<u64>, const N: usize> From<[F; N]> for Mask<F> {
 impl<'de, F: Into<u64> + FromStr> Deserialize<'de> for Mask<F> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         if let Some(field_list) = Option::<String>::deserialize(deserializer)? {
-            field_list.split(',').try_fold(Self::new(), |fields, field_str| {
-                F::from_str(field_str)
-                    .map(|field| fields | field)
-                    .map_err(|_| serde::de::Error::custom(format!("invalid field `{field_str}`")))
-            })
+            field_list
+                .split(',')
+                .try_fold(Self::new(), |fields, field_str| {
+                    F::from_str(field_str)
+                        .map(|field| fields | field)
+                        .map_err(|_| {
+                            serde::de::Error::custom(format!("invalid field `{field_str}`"))
+                        })
+                })
         } else {
             Ok(Self::from_u64(u64::MAX))
         }

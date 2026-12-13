@@ -367,7 +367,9 @@ impl Config {
     }
 
     pub fn max_multipart_body_size(&self) -> usize {
-        self.max_upload_size.saturating_mul(2).saturating_add(2 * 1024 * 1024)
+        self.max_upload_size
+            .saturating_mul(2)
+            .saturating_add(2 * 1024 * 1024)
     }
 
     /// Parses `token_encryption_secret` into the 32-byte AES-256-GCM key.
@@ -395,7 +397,8 @@ pub fn create() -> Config {
     if cfg!(test) {
         panic!("Production config disallowed in test build!")
     } else {
-        let config_path = std::env::args().find_map(|arg| arg.strip_prefix("--config-path=").map(ToOwned::to_owned));
+        let config_path = std::env::args()
+            .find_map(|arg| arg.strip_prefix("--config-path=").map(ToOwned::to_owned));
         let config_path = config_path.as_deref().unwrap_or("config");
         let config = create_config(Some(config_path));
         validate_secrets(&config);
@@ -408,8 +411,10 @@ pub fn create() -> Config {
 /// constant. The check runs after the operator's config file is merged, so a
 /// real deployment that overrides the secrets is unaffected.
 fn validate_secrets(config: &Config) {
-    let password_is_placeholder = config.password_secret.is_empty() || config.password_secret.as_bytes() == b"change";
-    let content_is_placeholder = config.content_secret.is_empty() || config.content_secret.as_bytes() == b"change";
+    let password_is_placeholder =
+        config.password_secret.is_empty() || config.password_secret.as_bytes() == b"change";
+    let content_is_placeholder =
+        config.content_secret.is_empty() || config.content_secret.as_bytes() == b"change";
     let token_key_is_placeholder = config.token_encryption_secret.is_empty()
         || config.token_encryption_secret.as_bytes() == b"change"
         || crate::auth::token_crypto::parse_key(&config.token_encryption_secret).is_err();
@@ -427,12 +432,14 @@ fn validate_secrets(config: &Config) {
 /// Deterministic AES-256-GCM key for the test config, so seeded tokens can be
 /// encrypted and decrypted with the same key the tests use.
 #[cfg(test)]
-pub const TEST_TOKEN_ENCRYPTION_SECRET: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+pub const TEST_TOKEN_ENCRYPTION_SECRET: &str =
+    "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 
 /// Creates a test config with an optional `override_relative_path` to override the default config.
 #[cfg(test)]
 pub fn test_config(override_relative_path: Option<&str>) -> Config {
-    let override_path = override_relative_path.map(|relative_path| format!("test/request/{relative_path}/config"));
+    let override_path =
+        override_relative_path.map(|relative_path| format!("test/request/{relative_path}/config"));
     let mut config = create_config(override_path.as_deref());
     config.token_encryption_secret = SmallString::new(TEST_TOKEN_ENCRYPTION_SECRET);
     config
@@ -451,7 +458,8 @@ pub fn port() -> u16 {
 pub fn database_url(database_override: Option<&str>) -> String {
     const DEFAULT_POSTGRES_PORT: u16 = 5432;
     let user = std::env::var("POSTGRES_USER").expect("POSTGRES_USER must be defined in .env");
-    let password = std::env::var("POSTGRES_PASSWORD").expect("POSTGRES_PASSWORD must be defined in .env");
+    let password =
+        std::env::var("POSTGRES_PASSWORD").expect("POSTGRES_PASSWORD must be defined in .env");
     let hostname = std::env::var("POSTGRES_HOST").unwrap_or_else(|_| "localhost".into());
     let port = std::env::var("POSTGRES_PORT")
         .ok()
@@ -481,13 +489,16 @@ const VALID_EMBED_PLACEHOLDERS: &[&str] = &[
 ];
 
 fn create_config(config_path: Option<&str>) -> Config {
-    let mut config_builder =
-        ConfigBuilder::<DefaultState>::default().add_source(File::from_str(DEFAULT_CONFIG, FileFormat::Toml));
+    let mut config_builder = ConfigBuilder::<DefaultState>::default()
+        .add_source(File::from_str(DEFAULT_CONFIG, FileFormat::Toml));
     if let Some(path) = config_path {
         config_builder = config_builder.add_source(File::with_name(path));
     }
 
-    let mut config: Config = match config_builder.build().and_then(config::Config::try_deserialize) {
+    let mut config: Config = match config_builder
+        .build()
+        .and_then(config::Config::try_deserialize)
+    {
         Ok(parsed) => parsed,
         Err(err) => {
             // We use `eprintln!` instead of `error!` here because tracing hasn't been initialized yet

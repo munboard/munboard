@@ -26,7 +26,14 @@ pub struct PostHash<'a> {
 
 impl<'a> PostHash<'a> {
     pub fn new(config: &'a Config, post_id: i64) -> Self {
-        let key: [u8; KEY_LEN] = std::array::from_fn(|i| config.content_secret.as_bytes().get(i).copied().unwrap_or(0));
+        let key: [u8; KEY_LEN] = std::array::from_fn(|i| {
+            config
+                .content_secret
+                .as_bytes()
+                .get(i)
+                .copied()
+                .unwrap_or(0)
+        });
         let hash = blake3::keyed_hash(&key, &post_id.to_le_bytes());
         Self {
             hash: URL_SAFE_NO_PAD.encode(hash.as_bytes()),
@@ -42,7 +49,11 @@ impl<'a> PostHash<'a> {
     /// Returns URL to post content.
     pub fn content_url(&self, content_type: MimeType) -> String {
         const POSTS_DIRECTORY: Directory = Directory::Posts;
-        format!("{}/{POSTS_DIRECTORY}/{self}.{}", self.config.data_url, content_type.extension())
+        format!(
+            "{}/{POSTS_DIRECTORY}/{self}.{}",
+            self.config.data_url,
+            content_type.extension()
+        )
     }
 
     /// Returns URL to post thumbnail. Will be a generated thumbnail by default or
@@ -54,7 +65,10 @@ impl<'a> PostHash<'a> {
         } else {
             Directory::GeneratedThumbnails
         };
-        format!("{}/{thumbnail_folder}/{self}.{THUMBNAIL_EXTENSION}", self.config.data_url)
+        format!(
+            "{}/{thumbnail_folder}/{self}.{THUMBNAIL_EXTENSION}",
+            self.config.data_url
+        )
     }
 
     /// Returns path to post content on disk.
@@ -66,7 +80,9 @@ impl<'a> PostHash<'a> {
     /// Returns path to generated post thumbnail on disk.
     pub fn generated_thumbnail_path(&self) -> PathBuf {
         let filename = format!("{self}.{THUMBNAIL_EXTENSION}");
-        self.config.path(Directory::GeneratedThumbnails).join(filename)
+        self.config
+            .path(Directory::GeneratedThumbnails)
+            .join(filename)
     }
 
     /// Returns path to custom post thumbnail on disk.
@@ -80,7 +96,11 @@ impl Display for PostHash<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let outer_bucket = self.post_id / 1_000_000;
         let inner_bucket = (self.post_id / 10_000) % 100;
-        write!(f, "{outer_bucket:06}/{inner_bucket:02}/{}_{}", self.post_id, self.hash)
+        write!(
+            f,
+            "{outer_bucket:06}/{inner_bucket:02}/{}_{}",
+            self.post_id, self.hash
+        )
     }
 }
 
@@ -144,7 +164,10 @@ impl<const N: usize> FromSql<Bytea, Pg> for GenericChecksum<N> {
 pub fn gravatar_url(config: &Config, username: &str) -> String {
     let username_hash = blake3::hash(username.to_lowercase().as_bytes());
     let hex_encoded_hash = hex::encode(username_hash.as_bytes());
-    format!("https://gravatar.com/avatar/{hex_encoded_hash}?d=retro&s={}", config.thumbnails.avatar_width)
+    format!(
+        "https://gravatar.com/avatar/{hex_encoded_hash}?d=retro&s={}",
+        config.thumbnails.avatar_width
+    )
 }
 
 /// Computes the BLAKE3 and MD5 checksums of the file at `path` in a single pass.

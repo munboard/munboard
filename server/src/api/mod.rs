@@ -11,8 +11,8 @@ use axum::http::StatusCode;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::num::NonZeroI64;
 use std::ops::Deref;
-use std::sync::LazyLock;
 use std::str::FromStr;
+use std::sync::LazyLock;
 use std::time::Duration;
 use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
@@ -57,8 +57,14 @@ pub fn routes(state: AppState) -> OpenApiRouter {
             TraceLayer::new_for_http(),
             TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_mins(1)),
         ))
-        .route_layer(axum::middleware::from_fn_with_state(state.clone(), middleware::auth))
-        .route_layer(axum::middleware::from_fn_with_state(state.clone(), middleware::post_to_webhooks))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            middleware::auth,
+        ))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            middleware::post_to_webhooks,
+        ))
         .route_layer(axum::middleware::from_fn(middleware::log_error))
         .with_state(state)
         .fallback(|| async { (StatusCode::NOT_FOUND, "Route not found") })
@@ -66,7 +72,11 @@ pub fn routes(state: AppState) -> OpenApiRouter {
 
 /// Checks if `haystack` matches regex `regex_type`.
 /// Returns error if it does not match on the regex.
-pub fn verify_matches_regex(config: &Config, haystack: &str, regex_type: RegexType) -> ApiResult<()> {
+pub fn verify_matches_regex(
+    config: &Config,
+    haystack: &str,
+    regex_type: RegexType,
+) -> ApiResult<()> {
     config
         .regex(regex_type)
         .is_match(haystack)
@@ -237,7 +247,9 @@ fn verify_version(current_version: DateTime, client_version: DateTime) -> ApiRes
         // Warn once so a production misconfiguration is visible in logs. The
         // test harness sets this variable deliberately, so skip test builds.
         static WARNED: LazyLock<()> = LazyLock::new(|| {
-            tracing::warn!("{DISABLE_VERSION_CHECK_ENV} is set; the optimistic concurrency check is disabled");
+            tracing::warn!(
+                "{DISABLE_VERSION_CHECK_ENV} is set; the optimistic concurrency check is disabled"
+            );
         });
         if cfg!(not(test)) {
             LazyLock::force(&WARNED);

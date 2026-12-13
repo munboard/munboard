@@ -15,7 +15,8 @@ use crate::snapshot;
 use crate::string::{LargeString, SmallString};
 use crate::time::DateTime;
 use diesel::{
-    BoolExpressionMethods, ExpressionMethods, OptionalExtension, QueryDsl, RunQueryDsl, SaveChangesDsl,
+    BoolExpressionMethods, ExpressionMethods, OptionalExtension, QueryDsl, RunQueryDsl,
+    SaveChangesDsl,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -34,7 +35,9 @@ fn validate_expiration_time(expiration_time: DateTime) -> ApiResult<DateTime> {
     );
     if expiration_time > max_expiration {
         return Err(ApiError::FromStr(
-            "expirationTime cannot be more than 10 years in the future".to_string().into(),
+            "expirationTime cannot be more than 10 years in the future"
+                .to_string()
+                .into(),
         ));
     }
     Ok(expiration_time)
@@ -97,22 +100,28 @@ async fn list(
 
     // Only the owner may see the plaintext token: decrypt it from the stored
     // ciphertext. Decrypt failures are logged and the token omitted.
-    let visibility = if is_self { Visibility::Full } else { Visibility::PublicOnly };
+    let visibility = if is_self {
+        Visibility::Full
+    } else {
+        Visibility::PublicOnly
+    };
     let token_key = ctx.config.token_encryption_key();
     let results = user_tokens
         .into_iter()
         .map(|user_token| {
             let token = match visibility {
-                Visibility::Full => match token_crypto::decrypt_blob(&token_key, &user_token.token_secret) {
-                    Ok(token) => Some(token),
-                    Err(err) => {
-                        tracing::warn!(
-                            "Failed to decrypt user token {} owned by {username}: {err}",
-                            user_token.id
-                        );
-                        None
+                Visibility::Full => {
+                    match token_crypto::decrypt_blob(&token_key, &user_token.token_secret) {
+                        Ok(token) => Some(token),
+                        Err(err) => {
+                            tracing::warn!(
+                                "Failed to decrypt user token {} owned by {username}: {err}",
+                                user_token.id
+                            );
+                            None
+                        }
                     }
-                },
+                }
                 Visibility::PublicOnly => None,
             };
             UserTokenInfo::new(
@@ -203,13 +212,16 @@ async fn create(
                 // and the token are distinct UUIDs; the database stores only
                 // the BLAKE3 hash and an AES-256-GCM ciphertext of the token,
                 // which is returned to the client once, in the response below.
-                let default_expiration = || DateTime::from(time::OffsetDateTime::now_utc() + time::Duration::days(30));
-                let expiration_time = validate_expiration_time(body.expiration_time.unwrap_or_else(default_expiration))?;
+                let default_expiration =
+                    || DateTime::from(time::OffsetDateTime::now_utc() + time::Duration::days(30));
+                let expiration_time = validate_expiration_time(
+                    body.expiration_time.unwrap_or_else(default_expiration),
+                )?;
                 let user_token: UserToken = diesel::insert_into(user_token::table)
                     .values((
                         user_token::id.eq(id),
                         user_token::user_id.eq(user_id),
-                        user_token::note.eq(body.note.as_deref().map(str::trim).unwrap_or("")),
+                        user_token::note.eq(body.note.as_deref().map_or("", str::trim)),
                         user_token::enabled.eq(body.enabled.unwrap_or(true)),
                         user_token::expiration_time.eq(expiration_time),
                         user_token::token_hash.eq(token_hash.clone()),
@@ -346,15 +358,24 @@ async fn update(
 
     // The owner sees the plaintext token; admins editing someone else's token
     // do not. Decrypt failures are logged and the token omitted.
-    let visibility = if is_self { Visibility::Full } else { Visibility::PublicOnly };
+    let visibility = if is_self {
+        Visibility::Full
+    } else {
+        Visibility::PublicOnly
+    };
     let token = match visibility {
-        Visibility::Full => match token_crypto::decrypt_blob(&token_key, &updated_user_token.token_secret) {
-            Ok(token) => Some(token),
-            Err(err) => {
-                tracing::warn!("Failed to decrypt user token {} owned by {username}: {err}", updated_user_token.id);
-                None
+        Visibility::Full => {
+            match token_crypto::decrypt_blob(&token_key, &updated_user_token.token_secret) {
+                Ok(token) => Some(token),
+                Err(err) => {
+                    tracing::warn!(
+                        "Failed to decrypt user token {} owned by {username}: {err}",
+                        updated_user_token.id
+                    );
+                    None
+                }
             }
-        },
+        }
         Visibility::PublicOnly => None,
     };
     Ok(Json(UserTokenInfo::new(
@@ -383,7 +404,10 @@ async fn update(
         (status = 404, description = "Token does not exist"),
     ),
 )]
-async fn delete(Ctx(ctx, connection_pool): Ctx, Path((username, id)): Path<(String, Uuid)>) -> ApiResult<Json<()>> {
+async fn delete(
+    Ctx(ctx, connection_pool): Ctx,
+    Path((username, id)): Path<(String, Uuid)>,
+) -> ApiResult<Json<()>> {
     connection_pool
         .transaction(move |conn| {
             let user_token_owner: i64 = user::table
@@ -407,8 +431,7 @@ async fn delete(Ctx(ctx, connection_pool): Ctx, Path((username, id)): Path<(Stri
                 .optional()?
                 .ok_or(ApiError::NotFound(ResourceType::UserToken))?;
 
-            diesel::delete(user_token::table.find(id))
-                .execute(conn)?;
+            diesel::delete(user_token::table.find(id)).execute(conn)?;
 
             snapshot::user_token::deletion_snapshot(conn, ctx.client, &user_token)?;
             Ok::<_, ApiError>(Json(()))
@@ -431,7 +454,9 @@ mod test {
     use axum::http::header::AUTHORIZATION;
     use axum_test::TestServer;
     use diesel::dsl::exists;
-    use diesel::{ExpressionMethods, PgConnection, QueryDsl, QueryResult, RunQueryDsl, SelectableHelper};
+    use diesel::{
+        ExpressionMethods, PgConnection, QueryDsl, QueryResult, RunQueryDsl, SelectableHelper,
+    };
     use serde_json::json;
     use serial_test::{parallel, serial};
     use tower::layer::Layer;
@@ -445,7 +470,11 @@ mod test {
     #[parallel]
     async fn list() -> ApiResult<()> {
         const USER: &str = "administrator";
-        verify_response(&format!("GET /user-tokens/{USER}/?{FIELDS}"), "user_token/list").await
+        verify_response(
+            &format!("GET /user-tokens/{USER}/?{FIELDS}"),
+            "user_token/list",
+        )
+        .await
     }
 
     #[tokio::test]
@@ -487,7 +516,11 @@ mod test {
     #[serial]
     async fn create() -> ApiResult<()> {
         const USER: &str = "restricted_user";
-        verify_response(&format!("POST /user-token/{USER}/?{FIELDS}"), "user_token/create").await?;
+        verify_response(
+            &format!("POST /user-token/{USER}/?{FIELDS}"),
+            "user_token/create",
+        )
+        .await?;
 
         let app_state = get_state();
         let token_key = app_state.config.token_encryption_key();
@@ -505,8 +538,10 @@ mod test {
             .await;
         assert_eq!(response.status_code(), 200);
         let body: serde_json::Value = serde_json::from_slice(response.as_bytes())?;
-        let id: Uuid = serde_json::from_value(body["id"].clone()).expect("create response must include id");
-        let token: Uuid = serde_json::from_value(body["token"].clone()).expect("create response must include token");
+        let id: Uuid =
+            serde_json::from_value(body["id"].clone()).expect("create response must include id");
+        let token: Uuid = serde_json::from_value(body["token"].clone())
+            .expect("create response must include token");
         assert_ne!(id, token, "the internal id must not equal the token value");
 
         // The stored row holds the token's hash and a decryptable ciphertext.
@@ -516,14 +551,19 @@ mod test {
             .find(id)
             .first(&mut conn)?;
         assert_eq!(token_hash, header::hash_token_hex(token.as_bytes()));
-        let decrypted =
-            token_crypto::decrypt_blob(&token_key, &token_secret).expect("the stored ciphertext must decrypt with the config key");
+        let decrypted = token_crypto::decrypt_blob(&token_key, &token_secret)
+            .expect("the stored ciphertext must decrypt with the config key");
         assert_eq!(decrypted, token.to_string());
 
         // Delete by internal id.
-        verify_response(&format!("DELETE /user-token/{USER}/{id}"), "user_token/delete").await?;
+        verify_response(
+            &format!("DELETE /user-token/{USER}/{id}"),
+            "user_token/delete",
+        )
+        .await?;
 
-        let has_token: bool = diesel::select(exists(user_token::table.find(id))).first(&mut conn)?;
+        let has_token: bool =
+            diesel::select(exists(user_token::table.find(id))).first(&mut conn)?;
         assert!(!has_token);
         Ok(())
     }
@@ -543,18 +583,32 @@ mod test {
         let mut conn = get_connection()?;
         let user_token = get_user_token(&mut conn)?;
 
-        verify_response(&format!("PUT /user-token/{USER}/{}/?{FIELDS}", user_token.id), "user_token/edit").await?;
+        verify_response(
+            &format!("PUT /user-token/{USER}/{}/?{FIELDS}", user_token.id),
+            "user_token/edit",
+        )
+        .await?;
 
         let edited_user_token = get_user_token(&mut conn)?;
         assert_eq!(edited_user_token.id, user_token.id);
         assert_eq!(edited_user_token.user_id, user_token.user_id);
         assert_ne!(edited_user_token.note, user_token.note);
         assert_ne!(edited_user_token.enabled, user_token.enabled);
-        assert_ne!(edited_user_token.expiration_time, user_token.expiration_time);
+        assert_ne!(
+            edited_user_token.expiration_time,
+            user_token.expiration_time
+        );
         assert!(edited_user_token.last_edit_time > user_token.last_edit_time);
-        assert_eq!(edited_user_token.last_usage_time, user_token.last_usage_time);
+        assert_eq!(
+            edited_user_token.last_usage_time,
+            user_token.last_usage_time
+        );
 
-        verify_response(&format!("PUT /user-token/{USER}/{}/?{FIELDS}", user_token.id), "user_token/edit_restore").await?;
+        verify_response(
+            &format!("PUT /user-token/{USER}/{}/?{FIELDS}", user_token.id),
+            "user_token/edit_restore",
+        )
+        .await?;
 
         let new_user_token = get_user_token(&mut conn)?;
         assert_eq!(new_user_token.id, user_token.id);
@@ -563,7 +617,10 @@ mod test {
         assert_eq!(new_user_token.enabled, user_token.enabled);
         // An explicit null expiration is rejected (permanent non-expiry is not
         // allowed), so the expiration set by the edit is kept.
-        assert_eq!(new_user_token.expiration_time, edited_user_token.expiration_time);
+        assert_eq!(
+            new_user_token.expiration_time,
+            edited_user_token.expiration_time
+        );
         assert!(new_user_token.last_edit_time > user_token.last_edit_time);
         assert_eq!(new_user_token.last_usage_time, user_token.last_usage_time);
         Ok(())
@@ -572,11 +629,26 @@ mod test {
     #[tokio::test]
     #[parallel]
     async fn error() -> ApiResult<()> {
-        verify_response("GET /user-tokens/fake_user", "user_token/list_nonexistent_user").await?;
-        verify_response("POST /user-token/fake_user", "user_token/create_nonexistent_user").await?;
-        verify_response(&format!("PUT /user-token/fake_user/{TEST_TOKEN}"), "user_token/edit_nonexistent_user").await?;
-        verify_response(&format!("PUT /user-token/regular_user/{TEST_TOKEN}"), "user_token/edit_nonexistent_token")
-            .await?;
+        verify_response(
+            "GET /user-tokens/fake_user",
+            "user_token/list_nonexistent_user",
+        )
+        .await?;
+        verify_response(
+            "POST /user-token/fake_user",
+            "user_token/create_nonexistent_user",
+        )
+        .await?;
+        verify_response(
+            &format!("PUT /user-token/fake_user/{TEST_TOKEN}"),
+            "user_token/edit_nonexistent_user",
+        )
+        .await?;
+        verify_response(
+            &format!("PUT /user-token/regular_user/{TEST_TOKEN}"),
+            "user_token/edit_nonexistent_token",
+        )
+        .await?;
 
         // An explicit null expiration (permanent non-expiry) is rejected.
         verify_response(
@@ -590,8 +662,11 @@ mod test {
             "user_token/edit_far_future_expiration",
         )
         .await?;
-        verify_response(&format!("DELETE /user-token/fake_user/{TEST_TOKEN}"), "user_token/delete_nonexistent_user")
-            .await?;
+        verify_response(
+            &format!("DELETE /user-token/fake_user/{TEST_TOKEN}"),
+            "user_token/delete_nonexistent_user",
+        )
+        .await?;
         verify_response(
             &format!("DELETE /user-token/regular_user/{TEST_TOKEN}"),
             "user_token/delete_nonexistent_token",
@@ -599,9 +674,18 @@ mod test {
         .await?;
 
         // User has `self` permissions but not `any` permissions for user_token operations
-        verify_response_with_user(UserRank::Regular, "GET /user-tokens/power_user", "user_token/list_another").await?;
-        verify_response_with_user(UserRank::Regular, "POST /user-token/power_user", "user_token/create_another")
-            .await?;
+        verify_response_with_user(
+            UserRank::Regular,
+            "GET /user-tokens/power_user",
+            "user_token/list_another",
+        )
+        .await?;
+        verify_response_with_user(
+            UserRank::Regular,
+            "POST /user-token/power_user",
+            "user_token/create_another",
+        )
+        .await?;
         verify_response_with_user(
             UserRank::Regular,
             &format!("PUT /user-token/power_user/{TEST_TOKEN}"),
@@ -654,7 +738,7 @@ mod test {
             .first(&mut conn)?;
 
         let response = server
-            .delete(&format!("/user-token/administrator/{}", token))
+            .delete(&format!("/user-token/administrator/{token}"))
             .add_header(AUTHORIZATION, &auth)
             .await;
         assert_eq!(response.status_code(), 200);

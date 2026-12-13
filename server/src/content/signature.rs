@@ -42,7 +42,10 @@ pub fn compute(image: &DynamicImage) -> [i64; COMPRESSED_SIGNATURE_LEN] {
 /// Result is a number in the interval \[0, 1\].
 ///
 /// The lower the number, the more similar the two images are.
-pub fn distance(signature: &SignatureCache, compressed_signature: &[i64; COMPRESSED_SIGNATURE_LEN]) -> f64 {
+pub fn distance(
+    signature: &SignatureCache,
+    compressed_signature: &[i64; COMPRESSED_SIGNATURE_LEN],
+) -> f64 {
     const _MAX_DISTANCE: i32 = (NUM_SYMBOLS as i32).pow(2) * SIGNATURE_LEN as i32;
     const _: () = assert!(_MAX_DISTANCE as i64 <= i32::MAX as i64); // Ensures no i32 overflow when computing distance
 
@@ -72,15 +75,19 @@ pub fn distance(signature: &SignatureCache, compressed_signature: &[i64; COMPRES
 /// (which we then convert to an i32). The highest N trits of the u32 are reserved for storing
 /// the word index, where N is the number of trits required to store `NUM_WORDS`. This is so we
 /// can use the `&&` array operator in Postgres to find matching indexes quickly.
-pub fn generate_indexes(compressed_signature: &[i64; COMPRESSED_SIGNATURE_LEN]) -> [i32; NUM_WORDS] {
+pub fn generate_indexes(
+    compressed_signature: &[i64; COMPRESSED_SIGNATURE_LEN],
+) -> [i32; NUM_WORDS] {
     const NUM_REDUCED_SYMBOLS: u32 = 3;
     const _: () = assert!(NUM_REDUCED_SYMBOLS % 2 == 1); // Number of reduced symbols must be odd
     const NUM_WORD_DIGITS: u32 = NUM_WORDS.ilog(NUM_REDUCED_SYMBOLS as usize) + 1; // Number of trits it takes to store NUM_WORDS
-    const _: () = assert!(NUM_LETTERS as u32 + NUM_WORD_DIGITS <= u32::MAX.ilog(NUM_REDUCED_SYMBOLS)); // Make sure that information needed can't exceed u32 trits
+    const _: () =
+        assert!(NUM_LETTERS as u32 + NUM_WORD_DIGITS <= u32::MAX.ilog(NUM_REDUCED_SYMBOLS)); // Make sure that information needed can't exceed u32 trits
     const CLAMP_VALUE: i8 = NUM_REDUCED_SYMBOLS as i8 / 2;
 
     let signature = uncompress(compressed_signature);
-    let word_positions: [usize; NUM_WORDS] = Interval::new(0, signature.len() - NUM_LETTERS).linspace();
+    let word_positions: [usize; NUM_WORDS] =
+        Interval::new(0, signature.len() - NUM_LETTERS).linspace();
     let words: [[u8; NUM_LETTERS]; NUM_WORDS] = std::array::from_fn(|word_index| {
         let pos = word_positions[word_index];
         signature[pos..(pos + NUM_LETTERS)]
@@ -96,7 +103,8 @@ pub fn generate_indexes(compressed_signature: &[i64; COMPRESSED_SIGNATURE_LEN]) 
             .map(|letter| letter.clamp(-CLAMP_VALUE, CLAMP_VALUE))
             .zip(0..)
             .map(|(letter, letter_index)| {
-                u32::from((letter + CLAMP_VALUE).cast_unsigned()) * NUM_REDUCED_SYMBOLS.pow(letter_index)
+                u32::from((letter + CLAMP_VALUE).cast_unsigned())
+                    * NUM_REDUCED_SYMBOLS.pow(letter_index)
             })
             .sum();
         let word_index = u32::try_from(word_index).expect("word_index < NUM_WORDS < u32::MAX");
@@ -150,7 +158,8 @@ fn crop_position(delta_iter: impl Iterator<Item = u64>, total_delta: u64) -> usi
 fn crop(deltas: &[u64]) -> Interval<u32> {
     let total_delta = deltas.iter().sum();
     let lower = crop_position(deltas.iter().copied(), total_delta);
-    let upper = deltas.len().saturating_sub(1) - crop_position(deltas.iter().rev().copied(), total_delta);
+    let upper =
+        deltas.len().saturating_sub(1) - crop_position(deltas.iter().rev().copied(), total_delta);
 
     let lower = u32::try_from(lower).expect("Crop lower bound is less than image width/height");
     let upper = u32::try_from(upper).expect("Crop upper bound is less than image width/height");
@@ -203,7 +212,8 @@ fn compute_grid_points(image: &GrayImage) -> (GridPoints, u32) {
     let mut y_bounds = crop(&row_deltas);
 
     // Compute grid square radius
-    let grid_square_size = 0.5 + f64::from(std::cmp::min(x_bounds.length(), y_bounds.length())) / 20.0;
+    let grid_square_size =
+        0.5 + f64::from(std::cmp::min(x_bounds.length(), y_bounds.length())) / 20.0;
     let grid_square_radius = (grid_square_size / 2.0)
         .to_u32()
         .expect("0 < grid_square_size / 2 < u32::MAX");
@@ -214,7 +224,10 @@ fn compute_grid_points(image: &GrayImage) -> (GridPoints, u32) {
 
     let x_coords: [u32; GRID_SIZE] = x_bounds.linspace();
     let y_coords: [u32; GRID_SIZE] = y_bounds.linspace();
-    (CartesianProduct::new(x_coords, y_coords), grid_square_radius)
+    (
+        CartesianProduct::new(x_coords, y_coords),
+        grid_square_radius,
+    )
 }
 
 /// For a given `image`, a set of `grid_points`, and a `grid_square_radius`,
@@ -224,7 +237,8 @@ fn compute_intensity_matrix(
     grid_points: &GridPoints,
     grid_square_radius: u32,
 ) -> Array2D<u8, GRID_SIZE, GRID_SIZE> {
-    let image_bounds = IRect::new_zero_based(i64::from(image.width()) - 1, i64::from(image.height()) - 1);
+    let image_bounds =
+        IRect::new_zero_based(i64::from(image.width()) - 1, i64::from(image.height()) - 1);
     let grid_square_radius = i64::from(grid_square_radius);
 
     let mut intensity_matrix = Array2D::new(0);
@@ -233,12 +247,17 @@ fn compute_intensity_matrix(
         let grid_square = IRect::new_centered_square(grid_square_center, grid_square_radius);
         let sum = IRect::intersection(grid_square, image_bounds)
             .iter()
-            .map(|pixel_index| IPoint2::<u32>::try_from(pixel_index).expect("pixel indices should fit in u32"))
+            .map(|pixel_index| {
+                IPoint2::<u32>::try_from(pixel_index).expect("pixel indices should fit in u32")
+            })
             .map(|pixel_index| image.get_pixel(pixel_index.i, pixel_index.j))
             .map(|luma| u64::from(luma.0[0]))
             .sum::<u64>();
         let average = sum / grid_square.total_points().unwrap_or(u64::MAX);
-        intensity_matrix.set_at(matrix_index, u8::try_from(average).expect("Average intensity cannot exceed u8::MAX"));
+        intensity_matrix.set_at(
+            matrix_index,
+            u8::try_from(average).expect("Average intensity cannot exceed u8::MAX"),
+        );
     }
     intensity_matrix
 }
@@ -247,19 +266,22 @@ fn compute_intensity_matrix(
 /// Grids squares on the boundaries of the 9x9 grid will have no neighbors, so differences between them
 /// are considered 0. However, I would think that this would increase the likelihood of random
 /// signatures matching on certain words. I've simply excluded these differences from the final signature.
-fn compute_differences(intensity_matrix: &Array2D<u8, GRID_SIZE, GRID_SIZE>) -> [i16; SIGNATURE_LEN] {
-    let difference_iter = intensity_matrix
-        .indexed_iter::<i32>()
-        .flat_map(|(matrix_index, &center_value)| {
-            IRect::new_centered_square(matrix_index, 1)
-                .iter()
-                .filter(move |&neighbor| neighbor != matrix_index)
-                .filter_map(move |neighbor| {
-                    intensity_matrix
-                        .get(neighbor)
-                        .map(|neighbor_value| i16::from(neighbor_value) - i16::from(center_value))
-                })
-        });
+fn compute_differences(
+    intensity_matrix: &Array2D<u8, GRID_SIZE, GRID_SIZE>,
+) -> [i16; SIGNATURE_LEN] {
+    let difference_iter =
+        intensity_matrix
+            .indexed_iter::<i32>()
+            .flat_map(|(matrix_index, &center_value)| {
+                IRect::new_centered_square(matrix_index, 1)
+                    .iter()
+                    .filter(move |&neighbor| neighbor != matrix_index)
+                    .filter_map(move |neighbor| {
+                        intensity_matrix.get(neighbor).map(|neighbor_value| {
+                            i16::from(neighbor_value) - i16::from(center_value)
+                        })
+                    })
+            });
     array_from_iter(difference_iter)
 }
 
@@ -284,7 +306,9 @@ fn compute_cutoffs<F: Fn(i16) -> bool>(
 
     // Cutoff array may need to be padded if there are not enough filtered values to split into LUMINANCE_LEVELS chunks
     let pad_amount = LUMINANCE_LEVELS.saturating_sub(filtered_values.len());
-    let chunks = filtered_values.chunks(chunk_size).map(|chunk| chunk.last().copied());
+    let chunks = filtered_values
+        .chunks(chunk_size)
+        .map(|chunk| chunk.last().copied());
     array_from_iter(std::iter::repeat_n(None, pad_amount).chain(chunks))
 }
 
@@ -312,20 +336,25 @@ fn normalize(differences: &[i16; SIGNATURE_LEN]) -> [u8; SIGNATURE_LEN] {
 
 /// Compresses an `uncompressed_signature` for efficient database serialization.
 fn compress(uncompressed_signature: &[u8; SIGNATURE_LEN]) -> [i64; COMPRESSED_SIGNATURE_LEN] {
-    let compression_iter = uncompressed_signature.chunks(SIGNATURE_DIGITS).map(|chunk| {
-        (0..)
-            .zip(chunk)
-            .map(|(letter_index, &letter)| u64::from(letter) * NUM_SYMBOLS.pow(letter_index) as u64)
-            .sum::<u64>()
-            .cast_signed()
-    });
+    let compression_iter = uncompressed_signature
+        .chunks(SIGNATURE_DIGITS)
+        .map(|chunk| {
+            (0..)
+                .zip(chunk)
+                .map(|(letter_index, &letter)| {
+                    u64::from(letter) * NUM_SYMBOLS.pow(letter_index) as u64
+                })
+                .sum::<u64>()
+                .cast_signed()
+        });
     array_from_iter(compression_iter)
 }
 
 /// Uncompresses a `compressed_signature`.
 fn uncompress(compressed_signature: &[i64; COMPRESSED_SIGNATURE_LEN]) -> [u8; SIGNATURE_LEN] {
     // Create divisor as NonZeroU64 to guarantee compiler doesn't generate divide-by-zero check
-    const DIVISOR: NonZeroU64 = NonZeroU64::new(NUM_SYMBOLS as u64).expect("NUM_SYMBOLS is non-zero");
+    const DIVISOR: NonZeroU64 =
+        NonZeroU64::new(NUM_SYMBOLS as u64).expect("NUM_SYMBOLS is non-zero");
     let decompression_iter = compressed_signature
         .iter()
         .copied()
@@ -389,7 +418,10 @@ mod test {
         // Identical images of different formats
         assert_eq!(distance(&SignatureCache::new(&png), &bmp), 0.0);
         // Similar images of same format
-        assert!((distance(&SignatureCache::new(&image), &image_similar) - 0.21172875793283555).abs() < 1e-8);
+        assert!(
+            (distance(&SignatureCache::new(&image), &image_similar) - 0.21172875793283555).abs()
+                < 1e-8
+        );
         // Different images
         assert!((distance(&SignatureCache::new(&png), &image) - 0.7148876237445337).abs() < 1e-8);
         Ok(())
@@ -399,7 +431,8 @@ mod test {
     fn signature_robustness() -> ImageResult<()> {
         let (lisa_signature, lisa_indexes) = image_properties("lisa.jpg")?;
         let (lisa_border_signature, lisa_border_indexes) = image_properties("lisa-border.jpg")?;
-        let (lisa_large_border_signature, lisa_large_border_indexes) = image_properties("lisa-large_border.jpg")?;
+        let (lisa_large_border_signature, lisa_large_border_indexes) =
+            image_properties("lisa-large_border.jpg")?;
         let (lisa_wide_signature, lisa_wide_indexes) = image_properties("lisa-wide.jpg")?;
         let (lisa_cat_signature, lisa_cat_indexes) = image_properties("lisa-cat.jpg")?;
         let (starry_night_signature, _starry_night_indexes) = image_properties("starry_night.png")?;
@@ -424,30 +457,52 @@ mod test {
         let lisa_small_border = image::open(media_path("lisa-border.jpg"))?.to_luma8();
 
         let (grid_points, _) = compute_grid_points(&lisa_small_border);
-        let lower_left_grid_point = (grid_points.left_set().first().unwrap(), grid_points.right_set().first().unwrap());
-        let upper_right_grid_point = (grid_points.left_set().last().unwrap(), grid_points.right_set().last().unwrap());
-        let lower_left_pixel = lisa_small_border.get_pixel(*lower_left_grid_point.0, *lower_left_grid_point.1);
-        let upper_right_pixel = lisa_small_border.get_pixel(*upper_right_grid_point.0, *upper_right_grid_point.1);
+        let lower_left_grid_point = (
+            grid_points.left_set().first().unwrap(),
+            grid_points.right_set().first().unwrap(),
+        );
+        let upper_right_grid_point = (
+            grid_points.left_set().last().unwrap(),
+            grid_points.right_set().last().unwrap(),
+        );
+        let lower_left_pixel =
+            lisa_small_border.get_pixel(*lower_left_grid_point.0, *lower_left_grid_point.1);
+        let upper_right_pixel =
+            lisa_small_border.get_pixel(*upper_right_grid_point.0, *upper_right_grid_point.1);
         assert!(lower_left_pixel.0[0] < 250);
         assert!(upper_right_pixel.0[0] < 250);
 
         let lisa_large_border = image::open(media_path("lisa-large_border.jpg"))?.to_luma8();
 
         let (grid_points, _) = compute_grid_points(&lisa_large_border);
-        let lower_left_grid_point = (grid_points.left_set().first().unwrap(), grid_points.right_set().first().unwrap());
-        let upper_right_grid_point = (grid_points.left_set().last().unwrap(), grid_points.right_set().last().unwrap());
-        let lower_left_pixel = lisa_large_border.get_pixel(*lower_left_grid_point.0, *lower_left_grid_point.1);
-        let upper_right_pixel = lisa_large_border.get_pixel(*upper_right_grid_point.0, *upper_right_grid_point.1);
+        let lower_left_grid_point = (
+            grid_points.left_set().first().unwrap(),
+            grid_points.right_set().first().unwrap(),
+        );
+        let upper_right_grid_point = (
+            grid_points.left_set().last().unwrap(),
+            grid_points.right_set().last().unwrap(),
+        );
+        let lower_left_pixel =
+            lisa_large_border.get_pixel(*lower_left_grid_point.0, *lower_left_grid_point.1);
+        let upper_right_pixel =
+            lisa_large_border.get_pixel(*upper_right_grid_point.0, *upper_right_grid_point.1);
         assert!(lower_left_pixel.0[0] < 250);
         assert!(upper_right_pixel.0[0] < 250);
         Ok(())
     }
 
     fn matching_indexes(indexes_a: &[i32], indexes_b: &[i32]) -> usize {
-        indexes_a.iter().zip(indexes_b.iter()).filter(|(a, b)| a == b).count()
+        indexes_a
+            .iter()
+            .zip(indexes_b.iter())
+            .filter(|(a, b)| a == b)
+            .count()
     }
 
-    fn image_properties(asset: &str) -> ImageResult<([i64; COMPRESSED_SIGNATURE_LEN], [i32; NUM_WORDS])> {
+    fn image_properties(
+        asset: &str,
+    ) -> ImageResult<([i64; COMPRESSED_SIGNATURE_LEN], [i32; NUM_WORDS])> {
         let signature = compute(&image::open(media_path(asset))?);
         let indexes = generate_indexes(&signature);
         Ok((signature, indexes))

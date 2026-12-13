@@ -76,7 +76,9 @@ where
 {
     assert!(unordered_values.len() <= ordered_values.len());
 
-    let mut results: Vec<Option<V>> = std::iter::repeat_with(|| None).take(ordered_values.len()).collect();
+    let mut results: Vec<Option<V>> = std::iter::repeat_with(|| None)
+        .take(ordered_values.len())
+        .collect();
     for value in unordered_values {
         let value_id = get_id(&value);
         let index = ordered_values

@@ -46,7 +46,11 @@ pub struct PoolCategoryInfo {
 }
 
 impl PoolCategoryInfo {
-    pub fn new(conn: &mut PgConnection, category: PoolCategory, fields: Mask<Field>) -> QueryResult<Self> {
+    pub fn new(
+        conn: &mut PgConnection,
+        category: PoolCategory,
+        fields: Mask<Field>,
+    ) -> QueryResult<Self> {
         let usages = pool_category_statistics::table
             .find(category.id)
             .select(pool_category_statistics::usage_count)
@@ -63,7 +67,10 @@ impl PoolCategoryInfo {
     pub fn all(conn: &mut PgConnection, fields: Mask<Field>) -> QueryResult<Vec<Self>> {
         let pool_categories: Vec<(PoolCategory, i64)> = pool_category::table
             .inner_join(pool_category_statistics::table)
-            .select((PoolCategory::as_select(), pool_category_statistics::usage_count))
+            .select((
+                PoolCategory::as_select(),
+                pool_category_statistics::usage_count,
+            ))
             .order(pool_category::id)
             .load(conn)?;
         Ok(pool_categories

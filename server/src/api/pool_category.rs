@@ -11,7 +11,9 @@ use crate::schema::{pool, pool_category};
 use crate::string::SmallString;
 use crate::time::DateTime;
 use crate::{api, snapshot};
-use diesel::{ExpressionMethods, Insertable, OptionalExtension, PgConnection, QueryDsl, RunQueryDsl, SaveChangesDsl};
+use diesel::{
+    ExpressionMethods, Insertable, OptionalExtension, QueryDsl, RunQueryDsl, SaveChangesDsl,
+};
 use regex::Regex;
 use serde::Deserialize;
 use std::sync::LazyLock;
@@ -222,9 +224,16 @@ async fn update(
             }
 
             new_category.last_edit_time = DateTime::now();
-            let saved_category: PoolCategory =
-                error::map_unique_violation(new_category.save_changes(conn), ResourceProperty::PoolCategoryName)?;
-            snapshot::pool_category::modification_snapshot(conn, ctx.client, &old_category, &new_category)?;
+            let saved_category: PoolCategory = error::map_unique_violation(
+                new_category.save_changes(conn),
+                ResourceProperty::PoolCategoryName,
+            )?;
+            snapshot::pool_category::modification_snapshot(
+                conn,
+                ctx.client,
+                &old_category,
+                &new_category,
+            )?;
             Ok::<_, ApiError>(saved_category)
         })
         .await?;
@@ -265,8 +274,9 @@ async fn set_default(
                 .first(conn)
                 .optional()?
                 .ok_or(ApiError::NotFound(ResourceType::PoolCategory))?;
-            let mut old_default_category: PoolCategory =
-                pool_category::table.filter(PoolCategory::default()).first(conn)?;
+            let mut old_default_category: PoolCategory = pool_category::table
+                .filter(PoolCategory::default())
+                .first(conn)?;
 
             let defaulted_pools: Vec<i64> = diesel::update(pool::table)
                 .filter(pool::category_id.eq(category.id))
@@ -372,7 +382,11 @@ mod test {
     #[tokio::test]
     #[parallel]
     async fn list() -> ApiResult<()> {
-        verify_response(&format!("GET /pool-categories/?{FIELDS}"), "pool_category/list").await
+        verify_response(
+            &format!("GET /pool-categories/?{FIELDS}"),
+            "pool_category/list",
+        )
+        .await
     }
 
     #[tokio::test]
@@ -389,7 +403,11 @@ mod test {
         let mut conn = get_connection()?;
         let last_edit_time = get_last_edit_time(&mut conn)?;
 
-        verify_response(&format!("GET /pool-category/{NAME}/?{FIELDS}"), "pool_category/get").await?;
+        verify_response(
+            &format!("GET /pool-category/{NAME}/?{FIELDS}"),
+            "pool_category/get",
+        )
+        .await?;
 
         let new_last_edit_time = get_last_edit_time(&mut conn)?;
         assert_eq!(new_last_edit_time, last_edit_time);
@@ -402,7 +420,11 @@ mod test {
         let mut conn = get_connection()?;
         let category_count: i64 = pool_category::table.count().first(&mut conn)?;
 
-        verify_response(&format!("POST /pool-categories/?{FIELDS}"), "pool_category/create").await?;
+        verify_response(
+            &format!("POST /pool-categories/?{FIELDS}"),
+            "pool_category/create",
+        )
+        .await?;
 
         let category_name: SmallString = pool_category::table
             .select(pool_category::name)
@@ -418,7 +440,11 @@ mod test {
         assert_eq!(new_category_count, category_count + 1);
         assert_eq!(usage_count, 0);
 
-        verify_response(&format!("DELETE /pool-category/{category_name}"), "pool_category/delete").await?;
+        verify_response(
+            &format!("DELETE /pool-category/{category_name}"),
+            "pool_category/delete",
+        )
+        .await?;
 
         let new_category_count: i64 = pool_category::table.count().first(&mut conn)?;
         assert_eq!(new_category_count, category_count);
@@ -435,7 +461,11 @@ mod test {
             .filter(pool_category::name.eq(NAME))
             .first(&mut conn)?;
 
-        verify_response(&format!("PUT /pool-category/{NAME}/?{FIELDS}"), "pool_category/edit").await?;
+        verify_response(
+            &format!("PUT /pool-category/{NAME}/?{FIELDS}"),
+            "pool_category/edit",
+        )
+        .await?;
 
         let updated_category: PoolCategory = pool_category::table
             .filter(pool_category::id.eq(category.id))
@@ -445,7 +475,11 @@ mod test {
         assert!(updated_category.last_edit_time > category.last_edit_time);
 
         let new_name = updated_category.name;
-        verify_response(&format!("PUT /pool-category/{new_name}/?{FIELDS}"), "pool_category/edit_restore").await
+        verify_response(
+            &format!("PUT /pool-category/{new_name}/?{FIELDS}"),
+            "pool_category/edit_restore",
+        )
+        .await
     }
 
     #[tokio::test]
@@ -460,14 +494,21 @@ mod test {
             Ok(category_id == 0)
         };
 
-        verify_response(&format!("PUT /pool-category/{NAME}/default/?{FIELDS}"), "pool_category/set_default").await?;
+        verify_response(
+            &format!("PUT /pool-category/{NAME}/default/?{FIELDS}"),
+            "pool_category/set_default",
+        )
+        .await?;
 
         let mut conn = get_connection()?;
         let default = is_default(&mut conn)?;
         assert!(default);
 
-        verify_response(&format!("PUT /pool-category/default/default/?{FIELDS}"), "pool_category/restore_default")
-            .await?;
+        verify_response(
+            &format!("PUT /pool-category/default/default/?{FIELDS}"),
+            "pool_category/restore_default",
+        )
+        .await?;
 
         let default = is_default(&mut conn)?;
         assert!(!default);
@@ -479,16 +520,40 @@ mod test {
     async fn error() -> ApiResult<()> {
         verify_response("GET /pool-category/none", "pool_category/get_nonexistent").await?;
         verify_response("PUT /pool-category/none", "pool_category/edit_nonexistent").await?;
-        verify_response("PUT /pool-category/none/default", "pool_category/default_nonexistent").await?;
-        verify_response("DELETE /pool-category/none", "pool_category/delete_nonexistent").await?;
+        verify_response(
+            "PUT /pool-category/none/default",
+            "pool_category/default_nonexistent",
+        )
+        .await?;
+        verify_response(
+            "DELETE /pool-category/none",
+            "pool_category/delete_nonexistent",
+        )
+        .await?;
 
         verify_response("POST /pool-categories", "pool_category/create_invalid").await?;
         verify_response("POST /pool-categories", "pool_category/create_name_clash").await?;
-        verify_response("POST /pool-categories", "pool_category/create_invalid_color").await?;
+        verify_response(
+            "POST /pool-categories",
+            "pool_category/create_invalid_color",
+        )
+        .await?;
         verify_response("PUT /pool-category/default", "pool_category/edit_invalid").await?;
-        verify_response("PUT /pool-category/default", "pool_category/edit_name_clash").await?;
-        verify_response("PUT /pool-category/default", "pool_category/edit_invalid_color").await?;
-        verify_response("DELETE /pool-category/default", "pool_category/delete_default").await?;
+        verify_response(
+            "PUT /pool-category/default",
+            "pool_category/edit_name_clash",
+        )
+        .await?;
+        verify_response(
+            "PUT /pool-category/default",
+            "pool_category/edit_invalid_color",
+        )
+        .await?;
+        verify_response(
+            "DELETE /pool-category/default",
+            "pool_category/delete_default",
+        )
+        .await?;
 
         reset_sequence(ResourceType::PoolCategory)?;
         Ok(())

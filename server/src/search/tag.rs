@@ -3,12 +3,13 @@ use crate::app::Context;
 use crate::model::enums::UserRank;
 use crate::model::tag::TagName;
 use crate::schema::{
-    database_statistics, tag, tag_category, tag_implication, tag_name, tag_statistics, tag_suggestion,
+    database_statistics, tag, tag_category, tag_implication, tag_name, tag_statistics,
+    tag_suggestion,
 };
 use crate::search::{Builder, CacheState, Order, ParsedSort, SearchCriteria, UnparsedFilter};
 use crate::{
-    apply_cache_filters, apply_distinct_if_multivalued, apply_filter, apply_random_sort, apply_sort, apply_str_filter,
-    apply_time_filter, update_filter_cache,
+    apply_cache_filters, apply_distinct_if_multivalued, apply_filter, apply_random_sort,
+    apply_sort, apply_str_filter, apply_time_filter, update_filter_cache,
 };
 use diesel::dsl::{InnerJoin, IntoBoxed, Select};
 use diesel::pg::Pg;
@@ -30,7 +31,11 @@ pub enum Token {
     Name,
     Category,
     Description,
-    #[strum(serialize = "usages", serialize = "post-count", serialize = "usage-count")]
+    #[strum(
+        serialize = "usages",
+        serialize = "post-count",
+        serialize = "usage-count"
+    )]
     UsageCount,
     ImplicationCount,
     SuggestionCount,
@@ -69,29 +74,44 @@ impl<'a> Builder<'a> for QueryBuilder<'a> {
             .inner_join(tag_statistics::table)
             .inner_join(tag_category::table)
             .into_boxed();
-        let query = self
-            .search
-            .filters
-            .iter()
-            .try_fold(base_query, |query, &filter| match filter.kind {
-                Token::CreationTime => apply_time_filter!(query, tag::creation_time, filter),
-                Token::LastEditTime => apply_time_filter!(query, tag::last_edit_time, filter),
-                Token::Name => apply_name_filter(conn, query, filter, &mut self.cache_state),
-                Token::Category => Ok(apply_str_filter!(query, tag_category::name, filter)),
-                Token::Description => Ok(apply_str_filter!(query, tag::description, filter)),
-                Token::UsageCount => apply_filter!(query, tag_statistics::usage_count, filter, i64),
-                Token::ImplicationCount => apply_filter!(query, tag_statistics::implication_count, filter, i64),
-                Token::SuggestionCount => apply_filter!(query, tag_statistics::suggestion_count, filter, i64),
-                Token::Implies => apply_implies_filter(conn, query, filter, &mut self.cache_state),
-                Token::Suggests => apply_suggests_filter(conn, query, filter, &mut self.cache_state),
-            })?;
+        let query =
+            self.search
+                .filters
+                .iter()
+                .try_fold(base_query, |query, &filter| match filter.kind {
+                    Token::CreationTime => apply_time_filter!(query, tag::creation_time, filter),
+                    Token::LastEditTime => apply_time_filter!(query, tag::last_edit_time, filter),
+                    Token::Name => apply_name_filter(conn, query, filter, &mut self.cache_state),
+                    Token::Category => Ok(apply_str_filter!(query, tag_category::name, filter)),
+                    Token::Description => Ok(apply_str_filter!(query, tag::description, filter)),
+                    Token::UsageCount => {
+                        apply_filter!(query, tag_statistics::usage_count, filter, i64)
+                    }
+                    Token::ImplicationCount => {
+                        apply_filter!(query, tag_statistics::implication_count, filter, i64)
+                    }
+                    Token::SuggestionCount => {
+                        apply_filter!(query, tag_statistics::suggestion_count, filter, i64)
+                    }
+                    Token::Implies => {
+                        apply_implies_filter(conn, query, filter, &mut self.cache_state)
+                    }
+                    Token::Suggests => {
+                        apply_suggests_filter(conn, query, filter, &mut self.cache_state)
+                    }
+                })?;
         Ok(apply_cache_filters!(query, tag::id, self.cache_state))
     }
 
-    fn get_ordered_ids(&self, conn: &mut PgConnection, unsorted_query: BoxedQuery) -> QueryResult<Vec<i64>> {
+    fn get_ordered_ids(
+        &self,
+        conn: &mut PgConnection,
+        unsorted_query: BoxedQuery,
+    ) -> QueryResult<Vec<i64>> {
         // If random sort specified, no other sorts matter
         if self.search.random_sort {
-            return apply_random_sort!(conn, self.search.ctx.client, unsorted_query, self.search).load(conn);
+            return apply_random_sort!(conn, self.search.ctx.client, unsorted_query, self.search)
+                .load(conn);
         }
 
         let default_sort = std::iter::once(ParsedSort {
@@ -99,7 +119,9 @@ impl<'a> Builder<'a> for QueryBuilder<'a> {
             order: Order::default(),
         });
         let sorts = self.search.sorts.iter().copied().chain(default_sort);
-        let unsorted_query = unsorted_query.inner_join(tag_name::table).filter(TagName::primary());
+        let unsorted_query = unsorted_query
+            .inner_join(tag_name::table)
+            .filter(TagName::primary());
         let query = sorts.fold(unsorted_query, |query, sort| match sort.kind {
             Token::CreationTime => apply_sort!(query, tag::creation_time, sort),
             Token::LastEditTime => apply_sort!(query, tag::last_edit_time, sort),
@@ -110,7 +132,9 @@ impl<'a> Builder<'a> for QueryBuilder<'a> {
             Token::ImplicationCount | Token::Implies => {
                 apply_sort!(query, tag_statistics::implication_count, sort)
             }
-            Token::SuggestionCount | Token::Suggests => apply_sort!(query, tag_statistics::suggestion_count, sort),
+            Token::SuggestionCount | Token::Suggests => {
+                apply_sort!(query, tag_statistics::suggestion_count, sort)
+            }
         });
         match self.search.extra_args {
             Some(args) => query.offset(args.offset).limit(args.limit),
@@ -126,11 +150,15 @@ impl<'a> QueryBuilder<'a> {
         if ctx.client.rank == UserRank::Anonymous {
             let preferences = &ctx.config.anonymous_preferences;
 
-            let tag_blacklist_filters = preferences.tag_blacklist.iter().map(|condition| UnparsedFilter {
-                kind: Token::Name,
-                condition,
-                negated: true,
-            });
+            let tag_blacklist_filters =
+                preferences
+                    .tag_blacklist
+                    .iter()
+                    .map(|condition| UnparsedFilter {
+                        kind: Token::Name,
+                        condition,
+                        negated: true,
+                    });
             search.filters.extend(tag_blacklist_filters);
 
             let category_blacklist_filters =

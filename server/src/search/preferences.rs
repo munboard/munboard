@@ -10,8 +10,11 @@ use diesel::{Expression, ExpressionMethods, QueryDsl, alias};
 
 alias!(post as inner_post: PostAlias);
 
-pub type BoxedQuery =
-    IntoBoxed<'static, InnerJoin<Select<inner_post, SqlLiteral<Integer>>, post_statistics::table>, Pg>;
+pub type BoxedQuery = IntoBoxed<
+    'static,
+    InnerJoin<Select<inner_post, SqlLiteral<Integer>>, post_statistics::table>,
+    Pg,
+>;
 
 pub fn has_preferences(ctx: &Context) -> bool {
     matches!(ctx.client.rank, UserRank::Anonymous | UserRank::Restricted)

@@ -15,10 +15,20 @@ pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new().route("/legacy/redirect/{filename}", axum::routing::get(redirect))
 }
 
-async fn redirect(State(state): State<AppState>, Path(filename): Path<String>) -> Result<Redirect, StatusCode> {
-    let (post_id, tail) = filename.split_once('_').ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
-    let post_id = post_id.parse().ok().ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
-    let (post_hash, extension) = tail.split_once('.').ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
+async fn redirect(
+    State(state): State<AppState>,
+    Path(filename): Path<String>,
+) -> Result<Redirect, StatusCode> {
+    let (post_id, tail) = filename
+        .split_once('_')
+        .ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
+    let post_id = post_id
+        .parse()
+        .ok()
+        .ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
+    let (post_hash, extension) = tail
+        .split_once('.')
+        .ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
     let mime_type = MimeType::from_extension(extension)
         .ok()
         .ok_or(StatusCode::UNSUPPORTED_MEDIA_TYPE)?;
@@ -36,7 +46,8 @@ async fn redirect(State(state): State<AppState>, Path(filename): Path<String>) -
 type Hmac = SimpleHmac<blake3::Hasher>;
 
 fn legacy_url_hash(config: &Config, post_id: i64) -> String {
-    let mut mac = Hmac::new_from_slice(config.content_secret.as_bytes()).expect("HMAC should take key of any size");
+    let mut mac = Hmac::new_from_slice(config.content_secret.as_bytes())
+        .expect("HMAC should take key of any size");
     mac.update(&post_id.to_le_bytes());
     let hash = mac.finalize();
     URL_SAFE_NO_PAD.encode(hash.into_bytes())

@@ -122,13 +122,14 @@ async fn create(
 ) -> ApiResult<Json<CustomFieldInfo>> {
     ctx.verify_privilege(Action::CustomFieldCreate)?;
     api::verify_matches_regex(&ctx.config, &body.name, RegexType::CustomField)?;
-            if let Some(ref color) = body.color {
-        if !color.is_empty() && !COLOR_HEX_REGEX.is_match(color) {
-            return Err(ApiError::ExpressionFailsRegex(
-                SmallString::new(&**color),
-                RegexType::CustomField,
-            ));
-        }
+    if let Some(ref color) = body.color
+        && !color.is_empty()
+        && !COLOR_HEX_REGEX.is_match(color)
+    {
+        return Err(ApiError::ExpressionFailsRegex(
+            SmallString::new(&**color),
+            RegexType::CustomField,
+        ));
     }
 
     let custom_field = connection_pool
@@ -220,8 +221,10 @@ async fn update(
             }
             new_cf.last_edit_time = DateTime::now();
 
-            let new_cf: CustomField =
-                error::map_unique_violation(new_cf.save_changes(conn), ResourceProperty::CustomFieldName)?;
+            let new_cf: CustomField = error::map_unique_violation(
+                new_cf.save_changes(conn),
+                ResourceProperty::CustomFieldName,
+            )?;
             snapshot::custom_field::modification_snapshot(conn, ctx.client, &old_cf, &new_cf)?;
             Ok::<_, ApiError>(new_cf)
         })

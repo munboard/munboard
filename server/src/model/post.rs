@@ -4,7 +4,8 @@ use crate::model::enums::{MimeType, PostFlags, PostSafety, PostType, Score};
 use crate::model::tag::Tag;
 use crate::model::user::User;
 use crate::schema::{
-    post, post_favorite, post_feature, post_note, post_relation, post_score, post_signature, post_tag,
+    post, post_favorite, post_feature, post_note, post_relation, post_score, post_signature,
+    post_tag,
 };
 use crate::string::LargeString;
 use crate::time::DateTime;
@@ -14,8 +15,8 @@ use diesel::pg::{Pg, PgValue};
 use diesel::serialize::{self, Output, ToSql};
 use diesel::sql_types::{Array, BigInt, Integer, Nullable};
 use diesel::{
-    AsChangeset, Associations, Connection, Identifiable, Insertable, PgArrayExpressionMethods, PgConnection, QueryDsl,
-    QueryResult, Queryable, RunQueryDsl, Selectable, SelectableHelper,
+    AsChangeset, Associations, Connection, Identifiable, Insertable, PgArrayExpressionMethods,
+    PgConnection, QueryDsl, QueryResult, Queryable, RunQueryDsl, Selectable, SelectableHelper,
 };
 use diesel::{AsExpression, FromSqlRow};
 use std::ops::Deref;
@@ -67,7 +68,9 @@ pub struct Post {
     pub description: LargeString,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Associations, Identifiable, Insertable, Queryable, Selectable)]
+#[derive(
+    Clone, Copy, PartialEq, Eq, Hash, Associations, Identifiable, Insertable, Queryable, Selectable,
+)]
 #[diesel(belongs_to(Post, foreign_key = parent_id))]
 #[diesel(table_name = post_relation)]
 #[diesel(primary_key(parent_id, child_id))]
@@ -86,7 +89,10 @@ impl PostRelation {
     }
 
     fn new(parent_id: i64, child_id: i64) -> Self {
-        Self { parent_id, child_id }
+        Self {
+            parent_id,
+            child_id,
+        }
     }
 }
 
@@ -239,7 +245,10 @@ impl PostSignature {
     /// This is designed avoid false negatives with as few false positives as possible,
     /// but it's still very coarse and the vast majority of candidates will still be false positives.
     /// This should only be used in conjuction with a more fine-grained but slower similarity test.
-    pub fn find_similar_candidates(conn: &mut PgConnection, words: &[i32; NUM_WORDS]) -> QueryResult<Vec<Self>> {
+    pub fn find_similar_candidates(
+        conn: &mut PgConnection,
+        words: &[i32; NUM_WORDS],
+    ) -> QueryResult<Vec<Self>> {
         conn.transaction(|conn| {
             // Postgres really wants to perform a seq scan here, which is much slower than
             // an index scan. We temporarily disable seq scans to force it to use the index scan.
@@ -277,7 +286,10 @@ where
     let num_elements = bytes.read_u32::<NetworkEndian>()?;
     let _lower_bound = bytes.read_i32::<NetworkEndian>()?;
     if num_elements as usize != N {
-        return Err(format!("expected array of length {N} but found array of length {num_elements}").into());
+        return Err(format!(
+            "expected array of length {N} but found array of length {num_elements}"
+        )
+        .into());
     }
 
     let mut deserialized_array = [T::default(); N];

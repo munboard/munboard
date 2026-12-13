@@ -31,7 +31,12 @@ pub fn last_edit_time(conn: &mut PgConnection, tag_id: i64) -> ApiResult<()> {
 }
 
 /// Replaces the current ordered list of names with `names` for tag associated with `tag_id`.
-pub fn set_names(conn: &mut PgConnection, config: &Config, tag_id: i64, names: &[SmallString]) -> ApiResult<()> {
+pub fn set_names(
+    conn: &mut PgConnection,
+    config: &Config,
+    tag_id: i64,
+    names: &[SmallString],
+) -> ApiResult<()> {
     names
         .iter()
         .try_for_each(|name| api::verify_matches_regex(config, name, RegexType::Tag))?;
@@ -43,7 +48,11 @@ pub fn set_names(conn: &mut PgConnection, config: &Config, tag_id: i64, names: &
 }
 
 /// Replaces the current set of implications with `implied_ids` for tag associated with `tag_id`.
-pub fn set_implications(conn: &mut PgConnection, tag_id: i64, implied_ids: &[i64]) -> ApiResult<()> {
+pub fn set_implications(
+    conn: &mut PgConnection,
+    tag_id: i64,
+    implied_ids: &[i64],
+) -> ApiResult<()> {
     let new_implications: Vec<_> = implied_ids
         .iter()
         .map(|&child_id| {
@@ -59,12 +68,18 @@ pub fn set_implications(conn: &mut PgConnection, tag_id: i64, implied_ids: &[i64
     diesel::delete(tag_implication::table)
         .filter(tag_implication::parent_id.eq(tag_id))
         .execute(conn)?;
-    new_implications.insert_into(tag_implication::table).execute(conn)?;
+    new_implications
+        .insert_into(tag_implication::table)
+        .execute(conn)?;
     Ok(())
 }
 
 /// Replaces the current set of suggestions with `suggested_ids` for tag associated with `tag_id`.
-pub fn set_suggestions(conn: &mut PgConnection, tag_id: i64, suggested_ids: &[i64]) -> ApiResult<()> {
+pub fn set_suggestions(
+    conn: &mut PgConnection,
+    tag_id: i64,
+    suggested_ids: &[i64],
+) -> ApiResult<()> {
     let new_suggestions: Vec<_> = suggested_ids
         .iter()
         .map(|&child_id| {
@@ -80,7 +95,9 @@ pub fn set_suggestions(conn: &mut PgConnection, tag_id: i64, suggested_ids: &[i6
     diesel::delete(tag_suggestion::table)
         .filter(tag_suggestion::parent_id.eq(tag_id))
         .execute(conn)?;
-    new_suggestions.insert_into(tag_suggestion::table).execute(conn)?;
+    new_suggestions
+        .insert_into(tag_suggestion::table)
+        .execute(conn)?;
     Ok(())
 }
 
@@ -155,7 +172,11 @@ pub fn get_or_create_tag_ids(
         let new_tag_names: Vec<_> = new_tag_ids
             .iter()
             .zip(new_names.iter())
-            .map(|(&tag_id, name)| NewTagName { tag_id, order: 0, name })
+            .map(|(&tag_id, name)| NewTagName {
+                tag_id,
+                order: 0,
+                name,
+            })
             .collect();
         new_tag_names.insert_into(tag_name::table).execute(conn)?;
 
@@ -236,7 +257,9 @@ pub fn merge(conn: &mut PgConnection, absorbed_id: i64, merge_to_id: i64) -> Api
         .or_filter(tag_implication::child_id.eq(merge_to_id))
         .execute(conn)?;
     let merged_implications: Vec<_> = merged_implications.into_iter().collect();
-    merged_implications.insert_into(tag_implication::table).execute(conn)?;
+    merged_implications
+        .insert_into(tag_implication::table)
+        .execute(conn)?;
 
     // Merge suggestions
     let involved_suggestions: Vec<TagSuggestion> = tag_suggestion::table
@@ -263,7 +286,9 @@ pub fn merge(conn: &mut PgConnection, absorbed_id: i64, merge_to_id: i64) -> Api
         .or_filter(tag_suggestion::child_id.eq(merge_to_id))
         .execute(conn)?;
     let merged_suggestions: Vec<_> = merged_suggestions.into_iter().collect();
-    merged_suggestions.insert_into(tag_suggestion::table).execute(conn)?;
+    merged_suggestions
+        .insert_into(tag_suggestion::table)
+        .execute(conn)?;
 
     // Merge usages
     let merge_to_posts = post_tag::table
@@ -314,7 +339,10 @@ impl DependencyGraph {
     /// Initializes graph using `starting_nodes` and no connections.
     fn new(starting_nodes: &[i64]) -> Self {
         Self {
-            nodes: starting_nodes.iter().map(|&tag_id| (tag_id, HashSet::new())).collect(),
+            nodes: starting_nodes
+                .iter()
+                .map(|&tag_id| (tag_id, HashSet::new()))
+                .collect(),
         }
     }
 
@@ -369,14 +397,23 @@ impl DependencyGraph {
 }
 
 /// Appends `names` onto the current list of names for the tag associated with `tag_id`.
-fn add_names(conn: &mut PgConnection, tag_id: i64, current_name_count: i32, names: &[SmallString]) -> ApiResult<()> {
+fn add_names(
+    conn: &mut PgConnection,
+    tag_id: i64,
+    current_name_count: i32,
+    names: &[SmallString],
+) -> ApiResult<()> {
     let total_name_count = i32::try_from(names.len())
         .unwrap_or(i32::MAX)
         .saturating_add(current_name_count);
     let new_names: Vec<_> = names
         .iter()
         .zip(current_name_count..total_name_count)
-        .map(|(name, order)| NewTagName { tag_id, order, name })
+        .map(|(name, order)| NewTagName {
+            tag_id,
+            order,
+            name,
+        })
         .collect();
     let insert_result = new_names.insert_into(tag_name::table).execute(conn);
     error::map_unique_violation(insert_result, ResourceProperty::TagName)?;
@@ -420,9 +457,22 @@ mod test {
     #[test]
     fn dependency_graph_with_cycle() {
         let mut graph = DependencyGraph::new(&[0]);
-        let links = [(0, 1), (1, 2), (1, 3), (3, 4), (5, 6), (5, 7), (6, 8), (6, 4), (4, 3)];
+        let links = [
+            (0, 1),
+            (1, 2),
+            (1, 3),
+            (3, 4),
+            (5, 6),
+            (5, 7),
+            (6, 8),
+            (6, 4),
+            (4, 3),
+        ];
         for (parent_id, child_id) in links {
-            graph.insert(TagImplication { parent_id, child_id });
+            graph.insert(TagImplication {
+                parent_id,
+                child_id,
+            });
         }
 
         assert!(graph.has_cycle());
@@ -447,7 +497,10 @@ mod test {
             (9, 10),
         ];
         for (parent_id, child_id) in links {
-            graph.insert(TagImplication { parent_id, child_id });
+            graph.insert(TagImplication {
+                parent_id,
+                child_id,
+            });
         }
 
         assert!(!graph.has_cycle());

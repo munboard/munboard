@@ -8,7 +8,9 @@ use diesel::migration::Migration;
 use diesel::pg::Pg;
 use diesel::r2d2::{ConnectionManager, CustomizeConnection, Pool, PoolError, PooledConnection};
 use diesel::result::Error as DieselError;
-use diesel::{Connection as _, ExpressionMethods, PgConnection, QueryDsl, QueryResult, RunQueryDsl};
+use diesel::{
+    Connection as _, ExpressionMethods, PgConnection, QueryDsl, QueryResult, RunQueryDsl,
+};
 use diesel_migrations::{EmbeddedMigrations, MigrationHarness, embed_migrations};
 use std::convert::AsMut;
 use std::error::Error;
@@ -40,7 +42,11 @@ pub struct AsyncConnectionPool {
 
 impl AsyncConnectionPool {
     pub async fn get(&self) -> AsyncConnectionResult<'_> {
-        let permit = self.semaphore.acquire().await.expect(SEMAPHORE_PANIC_MESSAGE);
+        let permit = self
+            .semaphore
+            .acquire()
+            .await
+            .expect(SEMAPHORE_PANIC_MESSAGE);
         let conn = self.pool.get()?;
         Ok(AsyncConnection { conn, permit })
     }
@@ -56,7 +62,11 @@ impl AsyncConnectionPool {
         F: FnOnce(&mut Connection) -> Result<T, E> + Send + 'static,
         ApiError: From<E>,
     {
-        let _permit = self.semaphore.acquire().await.expect(SEMAPHORE_PANIC_MESSAGE);
+        let _permit = self
+            .semaphore
+            .acquire()
+            .await
+            .expect(SEMAPHORE_PANIC_MESSAGE);
         let mut conn = self.pool.get()?;
         tokio::task::spawn_blocking(move || conn.transaction(f))
             .await?
@@ -69,12 +79,15 @@ pub fn create_connection_pool() -> AsyncConnectionPool {
     if cfg!(test) {
         panic!("Connection to production database disallowed in test build!")
     } else {
-        let num_tokio_threads =
-            tokio::runtime::Handle::try_current().map_or(1, |handle| handle.metrics().num_workers());
+        let num_tokio_threads = tokio::runtime::Handle::try_current()
+            .map_or(1, |handle| handle.metrics().num_workers());
         let max_conns = std::cmp::max(num_tokio_threads, app::num_rayon_threads()) + 1;
 
         let pool = Pool::builder()
-            .max_size(u32::try_from(max_conns).expect("Number of connections will never be greater than u32::MAX"))
+            .max_size(
+                u32::try_from(max_conns)
+                    .expect("Number of connections will never be greater than u32::MAX"),
+            )
             .max_lifetime(None)
             .idle_timeout(None)
             .test_on_check_out(true)
@@ -202,7 +215,8 @@ impl CustomizeConnection<PgConnection, diesel::r2d2::Error> for ConnectionInitia
         if config.auto_explain {
             diesel::sql_query("LOAD 'auto_explain';").execute(conn)?;
             diesel::sql_query("SET SESSION auto_explain.log_min_duration = 500;").execute(conn)?;
-            diesel::sql_query("SET SESSION auto_explain.log_parameter_max_length = 0;").execute(conn)?;
+            diesel::sql_query("SET SESSION auto_explain.log_parameter_max_length = 0;")
+                .execute(conn)?;
             diesel::sql_query("SET SESSION auto_explain.log_analyze = TRUE;").execute(conn)?;
         }
         Ok(())

@@ -5,7 +5,10 @@ use ffmpeg_sidecar::child::FfmpegChild;
 use ffmpeg_sidecar::command::FfmpegCommand;
 use ffmpeg_sidecar::event::{FfmpegEvent, LogLevel};
 use image::codecs::{gif::GifDecoder, webp::WebPDecoder};
-use image::{AnimationDecoder, DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, RgbImage, RgbaImage};
+use image::{
+    AnimationDecoder, DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, RgbImage,
+    RgbaImage,
+};
 use std::fs::File;
 use std::io::BufReader;
 use std::path::Path;
@@ -37,12 +40,14 @@ pub fn representative_image(file_path: &Path, mime_type: MimeType) -> ApiResult<
         MimeType::Jpeg => image(file_path, ImageFormat::Jpeg),
         MimeType::Png => image(file_path, ImageFormat::Png),
         MimeType::Webp => image(file_path, ImageFormat::WebP),
-        MimeType::Avif => ffmpeg_frame(file_path, PostType::Image)
-            .and_then(|frame| frame.ok_or(ApiError::FfmpegError("Unable to decode AVIF image with FFmpeg".into()))),
+        MimeType::Avif => ffmpeg_frame(file_path, PostType::Image).and_then(|frame| {
+            frame.ok_or(ApiError::FfmpegError(
+                "Unable to decode AVIF image with FFmpeg".into(),
+            ))
+        }),
         MimeType::Pdf => pdf_representative_image(file_path),
-        MimeType::Mov | MimeType::Mp4 | MimeType::Webm => {
-            ffmpeg_frame(file_path, PostType::Video).and_then(|frame| frame.ok_or(ApiError::EmptyVideo))
-        }
+        MimeType::Mov | MimeType::Mp4 | MimeType::Webm => ffmpeg_frame(file_path, PostType::Video)
+            .and_then(|frame| frame.ok_or(ApiError::EmptyVideo)),
     }
 }
 
@@ -50,7 +55,10 @@ pub fn representative_image(file_path: &Path, mime_type: MimeType) -> ApiResult<
 pub fn video_has_audio(path: &Path) -> ApiResult<bool> {
     // Bound the probe with the same deadline as the other ffmpeg calls so a
     // pathological container cannot stall this call indefinitely.
-    let (mut child, rx) = spawn_ffmpeg_events(path, &["-threads", "1", "-c", "copy", "-t", "0", "-f", "null", "-"])?;
+    let (mut child, rx) = spawn_ffmpeg_events(
+        path,
+        &["-threads", "1", "-c", "copy", "-t", "0", "-f", "null", "-"],
+    )?;
     let deadline = Instant::now() + FFMPEG_TIMEOUT;
     loop {
         match recv_ffmpeg_event(&mut child, &rx, deadline)? {
@@ -59,7 +67,9 @@ pub fn video_has_audio(path: &Path) -> ApiResult<bool> {
                 let _ = child.wait();
                 return Ok(true);
             }
-            Some(FfmpegEvent::Log(LogLevel::Error | LogLevel::Fatal, err) | FfmpegEvent::Error(err)) => {
+            Some(
+                FfmpegEvent::Log(LogLevel::Error | LogLevel::Fatal, err) | FfmpegEvent::Error(err),
+            ) => {
                 return Err(ApiError::FfmpegError(err.into()));
             }
             Some(_) => {}
@@ -73,7 +83,13 @@ pub fn video_has_audio(path: &Path) -> ApiResult<bool> {
 /// For everything else, it just checks the mime type.
 pub fn detect_post_type(file_path: &Path, mime_type: MimeType) -> ApiResult<PostType> {
     // Shorthand to return PostType::Animation or PostType::Image based on bool input
-    let image_type = |animated: bool| -> PostType { if animated { PostType::Animation } else { PostType::Image } };
+    let image_type = |animated: bool| -> PostType {
+        if animated {
+            PostType::Animation
+        } else {
+            PostType::Image
+        }
+    };
     match mime_type {
         MimeType::Avif => avif_is_animated(file_path).map(image_type),
         MimeType::Gif => gif_is_animated(file_path).map(image_type),
@@ -104,13 +120,18 @@ fn image(file_path: &Path, format: ImageFormat) -> ApiResult<DynamicImage> {
 /// Spawns ffmpeg with `args` and streams its parsed events through a channel.
 /// Returns the child handle alongside the receiver so the caller can enforce a
 /// deadline and kill the process on timeout.
-fn spawn_ffmpeg_events(path: &Path, args: &[&str]) -> ApiResult<(FfmpegChild, mpsc::Receiver<FfmpegEvent>)> {
+fn spawn_ffmpeg_events(
+    path: &Path,
+    args: &[&str],
+) -> ApiResult<(FfmpegChild, mpsc::Receiver<FfmpegEvent>)> {
     let path_str = path.to_string_lossy();
     let mut child = FfmpegCommand::new_with_path(FFMPEG_PATH)
         .input(&path_str)
         .args(args)
         .spawn()?;
-    let iter = child.iter().map_err(|err| ApiError::FfmpegError(err.into_boxed_dyn_error()))?;
+    let iter = child
+        .iter()
+        .map_err(|err| ApiError::FfmpegError(err.into_boxed_dyn_error()))?;
     let (tx, rx) = mpsc::channel();
     // Forward events from the parser threads so the wait can be bounded with
     // `recv_timeout` instead of blocking indefinitely.
@@ -137,7 +158,9 @@ fn recv_ffmpeg_event(
         Err(RecvTimeoutError::Timeout) => {
             let _ = child.as_inner_mut().kill();
             let _ = child.wait();
-            Err(ApiError::FfmpegError("FFmpeg exceeded its time limit".into()))
+            Err(ApiError::FfmpegError(
+                "FFmpeg exceeded its time limit".into(),
+            ))
         }
         Err(RecvTimeoutError::Disconnected) => Ok(None),
     }
@@ -157,7 +180,9 @@ fn probe_video_dimensions(path: &Path) -> ApiResult<Option<(u32, u32)>> {
                     return Ok(Some((video.width, video.height)));
                 }
             }
-            Some(FfmpegEvent::Log(LogLevel::Error | LogLevel::Fatal, err) | FfmpegEvent::Error(err)) => {
+            Some(
+                FfmpegEvent::Log(LogLevel::Error | LogLevel::Fatal, err) | FfmpegEvent::Error(err),
+            ) => {
                 return Err(ApiError::FfmpegError(err.into()));
             }
             Some(_) => {}
@@ -170,17 +195,21 @@ fn probe_video_dimensions(path: &Path) -> ApiResult<Option<(u32, u32)>> {
 fn ffmpeg_frame(path: &Path, post_type: PostType) -> ApiResult<Option<DynamicImage>> {
     // Reject media whose coded dimensions exceed the limit before the decode
     // pass allocates full-resolution frame buffers inside ffmpeg.
-    if let Some((width, height)) = probe_video_dimensions(path)? {
-        if width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION {
-            return Err(ApiError::FfmpegError("Media dimensions exceed the maximum supported size".into()));
-        }
+    if let Some((width, height)) = probe_video_dimensions(path)?
+        && (width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION)
+    {
+        return Err(ApiError::FfmpegError(
+            "Media dimensions exceed the maximum supported size".into(),
+        ));
     }
 
     let is_video_format = matches!(post_type, PostType::Video);
     // Scale frames down to the decode dimension limit before their raw bytes
     // are transferred into this process, so an oversized video cannot force a
     // multi-GB frame allocation.
-    let scale = format!("scale=w='min({MAX_IMAGE_DIMENSION},iw)':h='min({MAX_IMAGE_DIMENSION},ih)':force_original_aspect_ratio=decrease");
+    let scale = format!(
+        "scale=w='min({MAX_IMAGE_DIMENSION},iw)':h='min({MAX_IMAGE_DIMENSION},ih)':force_original_aspect_ratio=decrease"
+    );
     let filter = if is_video_format {
         format!("thumbnail,format=rgb24,{scale}")
     } else {
@@ -190,14 +219,28 @@ fn ffmpeg_frame(path: &Path, post_type: PostType) -> ApiResult<Option<DynamicIma
     // `-threads 1` bounds decode CPU usage; the deadline below bounds wall time.
     let (mut child, rx) = spawn_ffmpeg_events(
         path,
-        &["-threads", "1", "-t", "30", "-vf", filter.as_str(), "-frames:v", "1", "-f", "rawvideo", "-"],
+        &[
+            "-threads",
+            "1",
+            "-t",
+            "30",
+            "-vf",
+            filter.as_str(),
+            "-frames:v",
+            "1",
+            "-f",
+            "rawvideo",
+            "-",
+        ],
     )?;
     let deadline = Instant::now() + FFMPEG_TIMEOUT;
     loop {
         match recv_ffmpeg_event(&mut child, &rx, deadline)? {
             Some(FfmpegEvent::OutputFrame(f)) => {
                 if f.width > MAX_IMAGE_DIMENSION || f.height > MAX_IMAGE_DIMENSION {
-                    return Err(ApiError::FfmpegError("Decoded frame exceeds maximum dimensions".into()));
+                    return Err(ApiError::FfmpegError(
+                        "Decoded frame exceeds maximum dimensions".into(),
+                    ));
                 }
                 let buffer_len = f.data.len();
                 let extracted_frame = if is_video_format {
@@ -212,7 +255,9 @@ fn ffmpeg_frame(path: &Path, post_type: PostType) -> ApiResult<Option<DynamicIma
                 let _ = child.wait();
                 return Ok(Some(extracted_frame));
             }
-            Some(FfmpegEvent::Log(LogLevel::Error | LogLevel::Fatal, err) | FfmpegEvent::Error(err)) => {
+            Some(
+                FfmpegEvent::Log(LogLevel::Error | LogLevel::Fatal, err) | FfmpegEvent::Error(err),
+            ) => {
                 return Err(ApiError::FfmpegError(err.into()));
             }
             Some(_) => {}
@@ -227,7 +272,7 @@ fn ffmpeg_frame(path: &Path, post_type: PostType) -> ApiResult<Option<DynamicIma
 fn pdf_representative_image(file_path: &Path) -> ApiResult<DynamicImage> {
     let path_str = file_path.to_string_lossy();
     // pdftoppm appends ".png" to the given prefix; render next to the source file.
-    let prefix = format!("{}.thumb", path_str);
+    let prefix = format!("{path_str}.thumb");
     let png_path = format!("{prefix}.png");
 
     let max_dimension = MAX_DOCUMENT_RENDER_DIMENSION.to_string();
@@ -237,8 +282,20 @@ fn pdf_representative_image(file_path: &Path) -> ApiResult<DynamicImage> {
     // timeout, so enforce one here and kill the process if it is exceeded.
     let child = Command::new("pdftoppm")
         .args([
-            "-png", "-singlefile", "-f", "1", "-l", "1", "-r", "100",
-            "-W", &max_dimension, "-H", &max_dimension, &path_str, &prefix,
+            "-png",
+            "-singlefile",
+            "-f",
+            "1",
+            "-l",
+            "1",
+            "-r",
+            "100",
+            "-W",
+            &max_dimension,
+            "-H",
+            &max_dimension,
+            &path_str,
+            &prefix,
         ])
         .spawn();
 
@@ -298,7 +355,9 @@ fn avif_is_animated(path: &Path) -> ApiResult<bool> {
             Some(FfmpegEvent::ParsedInputStream(stream)) if stream.is_video() => {
                 video_stream_count += 1;
             }
-            Some(FfmpegEvent::Log(LogLevel::Error | LogLevel::Fatal, err) | FfmpegEvent::Error(err)) => {
+            Some(
+                FfmpegEvent::Log(LogLevel::Error | LogLevel::Fatal, err) | FfmpegEvent::Error(err),
+            ) => {
                 return Err(ApiError::FfmpegError(err.into()));
             }
             Some(_) => {}
@@ -334,7 +393,10 @@ fn avif_is_animated(path: &Path) -> ApiResult<bool> {
                         return Ok(true);
                     }
                 }
-                Some(FfmpegEvent::Log(LogLevel::Error | LogLevel::Fatal, err) | FfmpegEvent::Error(err)) => {
+                Some(
+                    FfmpegEvent::Log(LogLevel::Error | LogLevel::Fatal, err)
+                    | FfmpegEvent::Error(err),
+                ) => {
                     return Err(ApiError::FfmpegError(err.into()));
                 }
                 Some(_) => {}

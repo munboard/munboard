@@ -5,27 +5,30 @@ use crate::content::hash::PostHash;
 use crate::model::comment::Comment;
 use crate::model::enums::{AvatarStyle, MimeType, PostFlags, PostSafety, PostType, Rating, Score};
 use crate::model::pool::PoolPost;
-use crate::model::post::{NewPostNote, Post, PostFavorite, PostNote, PostRelation, PostScore, PostTag};
+use crate::model::post::{
+    NewPostNote, Post, PostFavorite, PostNote, PostRelation, PostScore, PostTag,
+};
 use crate::model::tag::TagName;
 use crate::post_stats;
 use crate::resource;
 use crate::resource::comment::CommentInfo;
+use crate::resource::custom_field::CustomFieldValue;
 use crate::resource::field::{Batcher, Mask};
 use crate::resource::pool::MicroPool;
 use crate::resource::tag::MicroTag;
 use crate::resource::user::MicroUser;
-use crate::resource::custom_field::CustomFieldValue;
 use crate::schema::{
-    comment, comment_score, comment_statistics, pool, pool_category, pool_name, pool_statistics, post, post_favorite,
-    post_note, post_relation, post_score, tag, tag_category, tag_name, tag_statistics, user,
+    comment, comment_score, comment_statistics, pool, pool_category, pool_name, pool_statistics,
+    post, post_favorite, post_note, post_relation, post_score, tag, tag_category, tag_name,
+    tag_statistics, user,
 };
 use crate::search::preferences;
 use crate::string::{LargeString, SmallString};
 use crate::time::DateTime;
 use diesel::dsl::{exists, not};
 use diesel::{
-    BelongingToDsl, ExpressionMethods, GroupedBy, Identifiable, NullableExpressionMethods, PgConnection, QueryDsl,
-    QueryResult, RunQueryDsl, SelectableHelper,
+    BelongingToDsl, ExpressionMethods, GroupedBy, Identifiable, NullableExpressionMethods,
+    PgConnection, QueryDsl, QueryResult, RunQueryDsl, SelectableHelper,
 };
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
@@ -54,7 +57,12 @@ impl Note {
         let polygon = note
             .polygon
             .chunks_exact(2)
-            .map(|vertex| [vertex[0].expect(PANIC_MESSAGE), vertex[1].expect(PANIC_MESSAGE)])
+            .map(|vertex| {
+                [
+                    vertex[0].expect(PANIC_MESSAGE),
+                    vertex[1].expect(PANIC_MESSAGE),
+                ]
+            })
             .collect();
         Self {
             id: note.id,
@@ -223,11 +231,21 @@ pub struct PostInfo {
 }
 
 impl PostInfo {
-    pub fn new(conn: &mut PgConnection, ctx: &Context, post: Post, fields: Mask<Field>) -> QueryResult<Self> {
+    pub fn new(
+        conn: &mut PgConnection,
+        ctx: &Context,
+        post: Post,
+        fields: Mask<Field>,
+    ) -> QueryResult<Self> {
         Self::new_batch(conn, ctx, vec![post], fields).map(resource::single)
     }
 
-    pub fn new_from_id(conn: &mut PgConnection, ctx: &Context, post_id: i64, fields: Mask<Field>) -> QueryResult<Self> {
+    pub fn new_from_id(
+        conn: &mut PgConnection,
+        ctx: &Context,
+        post_id: i64,
+        fields: Mask<Field>,
+    ) -> QueryResult<Self> {
         Self::new_batch_from_ids(conn, ctx, &[post_id], fields).map(resource::single)
     }
 
@@ -242,26 +260,48 @@ impl PostInfo {
 
         let f = Batcher::new(fields, posts.len());
         let mut owners = f.exec(Field::User, || get_owners(conn, &ctx.config, &posts))?;
-        let Ok(mut content_urls) = f.exec(Field::ContentUrl, || get_content_urls(&ctx.config, &posts));
-        let Ok(mut thumbnail_urls) = f.exec(Field::ThumbnailUrl, || get_thumbnail_urls(&ctx.config, &posts));
+        let Ok(mut content_urls) =
+            f.exec(Field::ContentUrl, || get_content_urls(&ctx.config, &posts));
+        let Ok(mut thumbnail_urls) = f.exec(Field::ThumbnailUrl, || {
+            get_thumbnail_urls(&ctx.config, &posts)
+        });
         let mut tags = f.exec(Field::Tags, || get_tags(conn, &posts))?;
         let mut comments = f.exec(Field::Comments, || get_comments(conn, ctx, &posts))?;
         let mut relations = f.exec(Field::Relations, || get_relations(conn, ctx, &posts))?;
         let mut pools = f.exec(Field::Pools, || get_pools(conn, &posts))?;
-        let mut pool_launch_dates = f.exec(Field::LaunchDate, || get_pool_launch_dates(conn, &posts))?;
+        let mut pool_launch_dates =
+            f.exec(Field::LaunchDate, || get_pool_launch_dates(conn, &posts))?;
         let mut notes = f.exec(Field::Notes, || get_notes(conn, &posts))?;
         let mut scores = f.exec(Field::Score, || post_stats!(conn, &posts, score, i64))?;
-        let mut own_scores = f.exec(Field::OwnScore, || get_own_scores(conn, ctx.client, &posts))?;
-        let mut own_favorites = f.exec(Field::OwnFavorite, || get_own_favorites(conn, ctx.client, &posts))?;
-        let mut tag_counts = f.exec(Field::TagCount, || post_stats!(conn, &posts, tag_count, i64))?;
-        let mut comment_counts = f.exec(Field::CommentCount, || post_stats!(conn, &posts, comment_count, i64))?;
-        let mut relation_counts = f.exec(Field::RelationCount, || post_stats!(conn, &posts, relation_count, i64))?;
-        let mut note_counts = f.exec(Field::NoteCount, || post_stats!(conn, &posts, note_count, i64))?;
-        let mut favorite_counts = f.exec(Field::FavoriteCount, || post_stats!(conn, &posts, favorite_count, i64))?;
-        let mut feature_counts = f.exec(Field::FeatureCount, || post_stats!(conn, &posts, feature_count, i64))?;
-        let mut last_feature_times =
-            f.exec(Field::LastFeatureTime, || post_stats!(conn, &posts, last_feature_time, Option<DateTime>))?;
-        let mut favorited_by = f.exec(Field::FavoritedBy, || get_favorited_by(conn, &ctx.config, &posts))?;
+        let mut own_scores =
+            f.exec(Field::OwnScore, || get_own_scores(conn, ctx.client, &posts))?;
+        let mut own_favorites = f.exec(Field::OwnFavorite, || {
+            get_own_favorites(conn, ctx.client, &posts)
+        })?;
+        let mut tag_counts = f.exec(Field::TagCount, || {
+            post_stats!(conn, &posts, tag_count, i64)
+        })?;
+        let mut comment_counts = f.exec(Field::CommentCount, || {
+            post_stats!(conn, &posts, comment_count, i64)
+        })?;
+        let mut relation_counts = f.exec(Field::RelationCount, || {
+            post_stats!(conn, &posts, relation_count, i64)
+        })?;
+        let mut note_counts = f.exec(Field::NoteCount, || {
+            post_stats!(conn, &posts, note_count, i64)
+        })?;
+        let mut favorite_counts = f.exec(Field::FavoriteCount, || {
+            post_stats!(conn, &posts, favorite_count, i64)
+        })?;
+        let mut feature_counts = f.exec(Field::FeatureCount, || {
+            post_stats!(conn, &posts, feature_count, i64)
+        })?;
+        let mut last_feature_times = f.exec(Field::LastFeatureTime, || {
+            post_stats!(conn, &posts, last_feature_time, Option<DateTime>)
+        })?;
+        let mut favorited_by = f.exec(Field::FavoritedBy, || {
+            get_favorited_by(conn, &ctx.config, &posts)
+        })?;
         let mut custom_fields = f.exec(Field::CustomFields, || {
             crate::resource::custom_field::get_custom_fields_for_posts(
                 conn,
@@ -287,10 +327,10 @@ impl PostInfo {
                 flags: fields[Field::Flags].then_some(post.flags),
                 source: fields[Field::Source].then_some(post.source),
                 description: fields[Field::Description].then_some(post.description),
-                launch_date: fields[Field::LaunchDate].then_some(
-                    pool_launch_dates.pop().unwrap_or(None).or(post.launch_date),
-                ),
-                media_created_date: fields[Field::MediaCreatedDate].then_some(post.media_created_date),
+                launch_date: fields[Field::LaunchDate]
+                    .then_some(pool_launch_dates.pop().unwrap_or(None).or(post.launch_date)),
+                media_created_date: fields[Field::MediaCreatedDate]
+                    .then_some(post.media_created_date),
                 creation_time: fields[Field::CreationTime].then_some(post.creation_time),
                 last_edit_time: fields[Field::LastEditTime].then_some(post.last_edit_time),
                 content_url: content_urls.pop(),
@@ -311,8 +351,11 @@ impl PostInfo {
                 favorited_by: favorited_by.pop(),
                 comments: comments.pop(),
                 pools: pools.pop(),
-                has_custom_thumbnail: fields[Field::HasCustomThumbnail]
-                    .then(|| PostHash::new(&ctx.config, post.id).custom_thumbnail_path().exists()),
+                has_custom_thumbnail: fields[Field::HasCustomThumbnail].then(|| {
+                    PostHash::new(&ctx.config, post.id)
+                        .custom_thumbnail_path()
+                        .exists()
+                }),
                 custom_fields: custom_fields.pop(),
             })
             .collect::<Vec<_>>();
@@ -332,7 +375,11 @@ impl PostInfo {
     }
 }
 
-fn get_owners(conn: &mut PgConnection, config: &Config, posts: &[Post]) -> QueryResult<Vec<Option<MicroUser>>> {
+fn get_owners(
+    conn: &mut PgConnection,
+    config: &Config,
+    posts: &[Post],
+) -> QueryResult<Vec<Option<MicroUser>>> {
     let post_ids: Vec<_> = posts.iter().map(Identifiable::id).copied().collect();
     post::table
         .filter(post::id.eq_any(&post_ids))
@@ -343,7 +390,9 @@ fn get_owners(conn: &mut PgConnection, config: &Config, posts: &[Post]) -> Query
             resource::order_like(post_info, posts, |&(id, ..)| id)
                 .into_iter()
                 .map(|post_owner| {
-                    post_owner.map(|(_, username, avatar_style)| MicroUser::new(config, username, avatar_style))
+                    post_owner.map(|(_, username, avatar_style)| {
+                        MicroUser::new(config, username, avatar_style)
+                    })
                 })
                 .collect()
         })
@@ -372,11 +421,18 @@ fn get_tags(conn: &mut PgConnection, posts: &[Post]) -> QueryResult<Vec<Vec<Micr
         .inner_join(tag_name::table);
     let post_tags: Vec<(PostTag, i64, i64)> = PostTag::belonging_to(posts)
         .inner_join(tag_info)
-        .select((PostTag::as_select(), tag::category_id, tag_statistics::usage_count))
+        .select((
+            PostTag::as_select(),
+            tag::category_id,
+            tag_statistics::usage_count,
+        ))
         .filter(TagName::primary())
         .order((tag_category::order, tag_name::name))
         .load(conn)?;
-    let tag_ids: HashSet<i64> = post_tags.iter().map(|(post_tag, ..)| post_tag.tag_id).collect();
+    let tag_ids: HashSet<i64> = post_tags
+        .iter()
+        .map(|(post_tag, ..)| post_tag.tag_id)
+        .collect();
 
     let tag_names: Vec<(i64, SmallString)> = tag_name::table
         .select((tag_name::tag_id, tag_name::name))
@@ -407,12 +463,20 @@ fn get_tags(conn: &mut PgConnection, posts: &[Post]) -> QueryResult<Vec<Vec<Micr
         .collect())
 }
 
-fn get_comments(conn: &mut PgConnection, ctx: &Context, posts: &[Post]) -> QueryResult<Vec<Vec<CommentInfo>>> {
+fn get_comments(
+    conn: &mut PgConnection,
+    ctx: &Context,
+    posts: &[Post],
+) -> QueryResult<Vec<Vec<CommentInfo>>> {
     type CommentData = (Comment, i64, Option<(SmallString, AvatarStyle)>);
     let comments: Vec<CommentData> = Comment::belonging_to(posts)
         .inner_join(comment_statistics::table)
         .left_join(user::table)
-        .select((Comment::as_select(), comment_statistics::score, (user::name, user::avatar_style).nullable()))
+        .select((
+            Comment::as_select(),
+            comment_statistics::score,
+            (user::name, user::avatar_style).nullable(),
+        ))
         .order(comment::creation_time)
         .load(conn)?;
     let comment_ids: Vec<i64> = comments.iter().map(|(comment, ..)| comment.id).collect();
@@ -444,14 +508,20 @@ fn get_comments(conn: &mut PgConnection, ctx: &Context, posts: &[Post]) -> Query
                         version: Some(comment.last_edit_time),
                         id: Some(id),
                         post_id: Some(post.id),
-                        user: Some(
-                            owner.map(|(username, avatar_style)| MicroUser::new(&ctx.config, username, avatar_style)),
-                        ),
+                        user: Some(owner.map(|(username, avatar_style)| {
+                            MicroUser::new(&ctx.config, username, avatar_style)
+                        })),
                         text: Some(comment.text),
                         creation_time: Some(comment.creation_time),
                         last_edit_time: Some(comment.last_edit_time),
                         score: Some(score),
-                        own_score: Some(client_scores.get(&id).copied().map(Rating::from).unwrap_or_default()),
+                        own_score: Some(
+                            client_scores
+                                .get(&id)
+                                .copied()
+                                .map(Rating::from)
+                                .unwrap_or_default(),
+                        ),
                     }
                 })
                 .collect()
@@ -459,7 +529,11 @@ fn get_comments(conn: &mut PgConnection, ctx: &Context, posts: &[Post]) -> Query
         .collect())
 }
 
-fn get_relations(conn: &mut PgConnection, ctx: &Context, posts: &[Post]) -> QueryResult<Vec<Vec<MicroPost>>> {
+fn get_relations(
+    conn: &mut PgConnection,
+    ctx: &Context,
+    posts: &[Post],
+) -> QueryResult<Vec<Vec<MicroPost>>> {
     let mut related_posts = PostRelation::belonging_to(posts)
         .order(post_relation::child_id)
         .into_boxed();
@@ -485,7 +559,10 @@ fn get_relations(conn: &mut PgConnection, ctx: &Context, posts: &[Post]) -> Quer
         .collect())
 }
 
-fn get_pool_launch_dates(conn: &mut PgConnection, posts: &[Post]) -> QueryResult<Vec<Option<DateTime>>> {
+fn get_pool_launch_dates(
+    conn: &mut PgConnection,
+    posts: &[Post],
+) -> QueryResult<Vec<Option<DateTime>>> {
     use crate::schema::pool;
     use crate::schema::pool_post;
 
@@ -502,16 +579,26 @@ fn get_pool_launch_dates(conn: &mut PgConnection, posts: &[Post]) -> QueryResult
         map.entry(post_id).or_insert(date);
     }
 
-    Ok(posts.iter().map(|p| map.get(&p.id).copied().flatten()).collect())
+    Ok(posts
+        .iter()
+        .map(|p| map.get(&p.id).copied().flatten())
+        .collect())
 }
 
 fn get_pools(conn: &mut PgConnection, posts: &[Post]) -> QueryResult<Vec<Vec<MicroPool>>> {
     let pool_posts: Vec<(PoolPost, i64, i64)> = PoolPost::belonging_to(posts)
         .inner_join(pool::table.inner_join(pool_statistics::table))
-        .select((PoolPost::as_select(), pool::category_id, pool_statistics::post_count))
+        .select((
+            PoolPost::as_select(),
+            pool::category_id,
+            pool_statistics::post_count,
+        ))
         .order((pool::category_id, pool::id))
         .load(conn)?;
-    let pool_ids: HashSet<i64> = pool_posts.iter().map(|(pool_post, ..)| pool_post.pool_id).collect();
+    let pool_ids: HashSet<i64> = pool_posts
+        .iter()
+        .map(|(pool_post, ..)| pool_post.pool_id)
+        .collect();
 
     let pool_names: Vec<(i64, SmallString)> = pool_name::table
         .select((pool_name::pool_id, pool_name::name))
@@ -565,7 +652,11 @@ fn get_notes(conn: &mut PgConnection, posts: &[Post]) -> QueryResult<Vec<Vec<Not
         .collect())
 }
 
-fn get_own_scores(conn: &mut PgConnection, client: Client, posts: &[Post]) -> QueryResult<Vec<Rating>> {
+fn get_own_scores(
+    conn: &mut PgConnection,
+    client: Client,
+    posts: &[Post],
+) -> QueryResult<Vec<Rating>> {
     if let Some(client_id) = client.id {
         PostScore::belonging_to(posts)
             .filter(post_score::user_id.eq(client_id))
@@ -573,7 +664,11 @@ fn get_own_scores(conn: &mut PgConnection, client: Client, posts: &[Post]) -> Qu
             .map(|client_scores| {
                 resource::order_like(client_scores, posts, |score| score.post_id)
                     .into_iter()
-                    .map(|client_score| client_score.map(|score| Rating::from(score.score)).unwrap_or_default())
+                    .map(|client_score| {
+                        client_score
+                            .map(|score| Rating::from(score.score))
+                            .unwrap_or_default()
+                    })
                     .collect()
             })
     } else {
@@ -581,7 +676,11 @@ fn get_own_scores(conn: &mut PgConnection, client: Client, posts: &[Post]) -> Qu
     }
 }
 
-fn get_own_favorites(conn: &mut PgConnection, client: Client, posts: &[Post]) -> QueryResult<Vec<bool>> {
+fn get_own_favorites(
+    conn: &mut PgConnection,
+    client: Client,
+    posts: &[Post],
+) -> QueryResult<Vec<bool>> {
     if let Some(client_id) = client.id {
         PostFavorite::belonging_to(posts)
             .filter(post_favorite::user_id.eq(client_id))
@@ -597,12 +696,17 @@ fn get_own_favorites(conn: &mut PgConnection, client: Client, posts: &[Post]) ->
     }
 }
 
-fn get_favorited_by(conn: &mut PgConnection, config: &Config, posts: &[Post]) -> QueryResult<Vec<Vec<MicroUser>>> {
-    let users_who_favorited: Vec<(PostFavorite, SmallString, AvatarStyle)> = PostFavorite::belonging_to(posts)
-        .inner_join(user::table)
-        .select((PostFavorite::as_select(), user::name, user::avatar_style))
-        .order(user::name)
-        .load(conn)?;
+fn get_favorited_by(
+    conn: &mut PgConnection,
+    config: &Config,
+    posts: &[Post],
+) -> QueryResult<Vec<Vec<MicroUser>>> {
+    let users_who_favorited: Vec<(PostFavorite, SmallString, AvatarStyle)> =
+        PostFavorite::belonging_to(posts)
+            .inner_join(user::table)
+            .select((PostFavorite::as_select(), user::name, user::avatar_style))
+            .order(user::name)
+            .load(conn)?;
     Ok(users_who_favorited
         .grouped_by(posts)
         .into_iter()

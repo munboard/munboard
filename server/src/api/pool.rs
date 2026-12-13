@@ -15,7 +15,10 @@ use crate::string::{LargeString, SmallString};
 use crate::time::DateTime;
 use crate::{api, snapshot, update};
 use diesel::dsl::exists;
-use diesel::{ExpressionMethods, Insertable, OptionalExtension, PgConnection, QueryDsl, RunQueryDsl, SaveChangesDsl};
+use diesel::{
+    ExpressionMethods, Insertable, OptionalExtension, PgConnection, QueryDsl, RunQueryDsl,
+    SaveChangesDsl,
+};
 use serde::{Deserialize, Deserializer};
 use std::sync::Arc;
 use utoipa::ToSchema;
@@ -92,7 +95,12 @@ async fn list(
                 offset,
                 limit,
                 total,
-                results: PoolInfo::new_batch_from_ids(conn, &ctx, &selected_pools, resource.fields)?,
+                results: PoolInfo::new_batch_from_ids(
+                    conn,
+                    &ctx,
+                    &selected_pools,
+                    resource.fields,
+                )?,
             }))
         })
         .await
@@ -122,7 +130,8 @@ async fn get(
 
     connection_pool
         .transaction(move |conn| {
-            let pool_exists: bool = diesel::select(exists(pool::table.find(pool_id))).first(conn)?;
+            let pool_exists: bool =
+                diesel::select(exists(pool::table.find(pool_id))).first(conn)?;
             if !pool_exists {
                 return Err(ApiError::NotFound(ResourceType::Pool));
             }
@@ -203,7 +212,7 @@ async fn create(
                     .ok_or(ApiError::NotFound(ResourceType::PoolCategory))?;
                 let pool: Pool = NewPool {
                     category_id,
-                    description: body.description.as_deref().map(str::trim).unwrap_or(""),
+                    description: body.description.as_deref().map_or("", str::trim),
                     launch_date: body.launch_date,
                 }
                 .insert_into(pool::table)
@@ -284,7 +293,8 @@ async fn merge(
             api::verify_version(merge_to_version, body.merge_to_version)?;
 
             update::pool::merge(conn, absorbed_id, merge_to_id)?;
-            snapshot::pool::merge_snapshot(conn, ctx.client, absorbed_id, merge_to_id).map_err(ApiError::from)
+            snapshot::pool::merge_snapshot(conn, ctx.client, absorbed_id, merge_to_id)
+                .map_err(ApiError::from)
         })
         .await?;
     connection_pool
@@ -293,11 +303,15 @@ async fn merge(
         .map(Json)
 }
 
-fn deserialize_clearable_date<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<DateTime>>, D::Error> {
+fn deserialize_clearable_date<'de, D: Deserializer<'de>>(
+    d: D,
+) -> Result<Option<Option<DateTime>>, D::Error> {
     Ok(Some(Option::<DateTime>::deserialize(d)?))
 }
 
-fn deserialize_clearable_parent<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<i64>>, D::Error> {
+fn deserialize_clearable_parent<'de, D: Deserializer<'de>>(
+    d: D,
+) -> Result<Option<Option<i64>>, D::Error> {
     Ok(Some(Option::<i64>::deserialize(d)?))
 }
 
@@ -432,7 +446,13 @@ async fn update(
 
                 new_pool.last_edit_time = DateTime::now();
                 let _: Pool = new_pool.save_changes(conn)?;
-                snapshot::pool::modification_snapshot(conn, ctx.client, pool_id, old_snapshot_data, new_snapshot_data)?;
+                snapshot::pool::modification_snapshot(
+                    conn,
+                    ctx.client,
+                    pool_id,
+                    old_snapshot_data,
+                    new_snapshot_data,
+                )?;
                 Ok(())
             }
         })
@@ -501,13 +521,16 @@ mod test {
     use crate::search::pool::Token;
     use crate::test::*;
     use crate::time::DateTime;
-    use diesel::dsl::exists;
     use axum::ServiceExt;
     use axum::extract::Request;
-    use axum::http::header::AUTHORIZATION;
     use axum::http::StatusCode;
+    use axum::http::header::AUTHORIZATION;
     use axum_test::TestServer;
-    use diesel::{ExpressionMethods, OptionalExtension, PgConnection, QueryDsl, QueryResult, RunQueryDsl, SelectableHelper};
+    use diesel::dsl::exists;
+    use diesel::{
+        ExpressionMethods, OptionalExtension, PgConnection, QueryDsl, QueryResult, RunQueryDsl,
+        SelectableHelper,
+    };
     use serde_json::{Value, json};
     use serial_test::{parallel, serial};
     use strum::IntoEnumIterator;
@@ -520,7 +543,11 @@ mod test {
     async fn list() -> ApiResult<()> {
         const QUERY: &str = "GET /pools/?query";
         const PARAMS: &str = "-sort:creation-time&limit=40&fields=id";
-        verify_response(&format!("{QUERY}=-sort:creation-time&limit=40{FIELDS}"), "pool/list").await?;
+        verify_response(
+            &format!("{QUERY}=-sort:creation-time&limit=40{FIELDS}"),
+            "pool/list",
+        )
+        .await?;
 
         let filter_table = crate::search::pool::filter_table();
         for token in Token::iter() {
@@ -576,7 +603,10 @@ mod test {
 
         verify_response(&format!("POST /pool/?{FIELDS}"), "pool/create").await?;
 
-        let pool_id: i64 = pool::table.select(pool::id).order(pool::id.desc()).first(&mut conn)?;
+        let pool_id: i64 = pool::table
+            .select(pool::id)
+            .order(pool::id.desc())
+            .first(&mut conn)?;
 
         let new_pool_count = get_pool_count(&mut conn)?;
         let post_count: i64 = pool_statistics::table
@@ -613,7 +643,8 @@ mod test {
 
         verify_response(&format!("POST /pool-merge/?{FIELDS}"), "pool/merge").await?;
 
-        let has_pool: bool = diesel::select(exists(pool::table.find(REMOVE_ID))).first(&mut conn)?;
+        let has_pool: bool =
+            diesel::select(exists(pool::table.find(REMOVE_ID))).first(&mut conn)?;
         assert!(!has_pool);
 
         let (new_pool, new_post_count) = get_pool_info(&mut conn)?;
@@ -650,7 +681,11 @@ mod test {
         assert!(new_pool.last_edit_time > pool.last_edit_time);
         assert_ne!(new_post_count, post_count);
 
-        verify_response(&format!("PUT /pool/{POOL_ID}/?{FIELDS}"), "pool/edit_restore").await?;
+        verify_response(
+            &format!("PUT /pool/{POOL_ID}/?{FIELDS}"),
+            "pool/edit_restore",
+        )
+        .await?;
 
         let (new_pool, new_post_count) = get_pool_info(&mut conn)?;
         assert_eq!(new_pool.category_id, pool.category_id);
@@ -669,7 +704,8 @@ mod test {
         let (router, _) = crate::api::routes(get_state()).split_for_parts();
         let server = TestServer::new(ServiceExt::<Request>::into_make_service(router))
             .expect("Test server must be constructible");
-        let credentials = crate::auth::header::basic_credentials_for("administrator", TEST_PASSWORD);
+        let credentials =
+            crate::auth::header::basic_credentials_for("administrator", TEST_PASSWORD);
 
         for (parent_field, expected_parent) in [
             (Some(Some(4)), Some(4)),
@@ -677,7 +713,10 @@ mod test {
             (Some(None), None),
             (Some(Some(2)), Some(2)),
         ] {
-            let version: DateTime = pool::table.find(CHILD_ID).select(pool::last_edit_time).first(&mut conn)?;
+            let version: DateTime = pool::table
+                .find(CHILD_ID)
+                .select(pool::last_edit_time)
+                .first(&mut conn)?;
             let mut body = json!({ "version": version });
             if let Some(parent) = parent_field {
                 body["parent"] = json!(parent);
@@ -692,7 +731,10 @@ mod test {
             let actual: Value = serde_json::from_slice(response.as_bytes())?;
             assert_eq!(actual["id"], json!(CHILD_ID));
             assert!(actual.get("parent").is_some());
-            assert_eq!(actual["parent"]["id"], expected_parent.map_or(Value::Null, |id| json!(id)));
+            assert_eq!(
+                actual["parent"]["id"],
+                expected_parent.map_or(Value::Null, |id| json!(id))
+            );
 
             let stored_parent: Option<i64> = pool_subpool::table
                 .select(pool_subpool::parent_id)

@@ -63,7 +63,8 @@ impl<T: PrimInt> Interval<T> {
             0 => [T::zero(); N],
             1 => [self.midpoint(); N],
             _ => {
-                const CAST_MESSAGE: &str = "Interval should be contained within range of valid f64 values";
+                const CAST_MESSAGE: &str =
+                    "Interval should be contained within range of valid f64 values";
                 let min_f64 = self.min().to_f64().expect(CAST_MESSAGE);
                 let max_f64 = self.max().to_f64().expect(CAST_MESSAGE);
 
@@ -111,8 +112,14 @@ mod test {
         // Case 2: Intervals are partially overlapping
         let interval_a = Interval::new(-10, 10);
         let interval_b = Interval::new(5, 15);
-        assert_eq!(Interval::intersection(interval_a, interval_b), Interval::new(5, 10));
-        assert_eq!(Interval::intersection(interval_b, interval_a), Interval::new(5, 10));
+        assert_eq!(
+            Interval::intersection(interval_a, interval_b),
+            Interval::new(5, 10)
+        );
+        assert_eq!(
+            Interval::intersection(interval_b, interval_a),
+            Interval::new(5, 10)
+        );
 
         // Case 3: Intervals are disjoint
         let interval_a = Interval::new(-10, 10);
@@ -129,7 +136,13 @@ mod test {
         assert_eq!(Interval::new(0, 2).linspace(), [0, 1, 2]);
         assert_eq!(Interval::new(0, 5).linspace(), [0, 3, 5]);
         assert_eq!(Interval::new(0, 100).linspace(), [0, 20, 40, 60, 80, 100]);
-        assert_eq!(Interval::new(0, 100).linspace(), [0, 17, 33, 50, 67, 83, 100]);
-        assert_eq!(Interval::new(100, 0).linspace(), [100, 83, 67, 50, 33, 17, 0]);
+        assert_eq!(
+            Interval::new(0, 100).linspace(),
+            [0, 17, 33, 50, 67, 83, 100]
+        );
+        assert_eq!(
+            Interval::new(100, 0).linspace(),
+            [100, 83, 67, 50, 33, 17, 0]
+        );
     }
 }

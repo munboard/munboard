@@ -9,20 +9,21 @@ use crate::time::DateTime;
 use crate::update;
 use axum::extract::{Request, State};
 use axum::http::Method;
+use axum::http::StatusCode;
 use axum::http::header::{AUTHORIZATION, RETRY_AFTER};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Json, Response};
-use axum::http::StatusCode;
 use diesel::{
-    ExpressionMethods, OptionalExtension, PgConnection, QueryDsl, QueryResult, RunQueryDsl, SelectableHelper,
+    ExpressionMethods, OptionalExtension, PgConnection, QueryDsl, QueryResult, RunQueryDsl,
+    SelectableHelper,
 };
 use reqwest::Client;
 use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderValue, REFERER};
 use reqwest::redirect;
-use std::sync::Arc;
 use std::collections::HashMap;
-use std::time::Duration;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
+use std::time::Duration;
 use tracing::{error, warn};
 use url::Url;
 
@@ -41,7 +42,11 @@ pub async fn log_error(req: Request, next: Next) -> Response {
 }
 
 /// Attempts to authorizes user by either username/password or user token.
-pub async fn auth(State(state): State<AppState>, mut request: Request, next: Next) -> ApiResult<Response> {
+pub async fn auth(
+    State(state): State<AppState>,
+    mut request: Request,
+    next: Next,
+) -> ApiResult<Response> {
     let auth_header = request.headers().get(AUTHORIZATION);
     let authenticated = if let Some(auth_value) = auth_header {
         let auth_str = auth_value.to_str()?;
@@ -55,10 +60,10 @@ pub async fn auth(State(state): State<AppState>, mut request: Request, next: Nex
     } else {
         None
     };
-    let client = authenticated
-        .as_ref()
-        .map(|authenticated| authenticated.client)
-        .unwrap_or_else(|| AuthClient::new(None, UserRank::Anonymous));
+    let client = authenticated.as_ref().map_or_else(
+        || AuthClient::new(None, UserRank::Anonymous),
+        |authenticated| authenticated.client,
+    );
 
     // If client is not anonymous and the query contains the exact "bump-login"
     // parameter, update the login time (and the token usage time for token auth).
@@ -67,7 +72,10 @@ pub async fn auth(State(state): State<AppState>, mut request: Request, next: Nex
     {
         let mut conn = state.connection_pool.get().await?;
         update::user::last_login_time(conn.as_mut(), user_id)?;
-        if let Some(token_hash) = authenticated.as_ref().and_then(|authenticated| authenticated.token_hash.as_deref()) {
+        if let Some(token_hash) = authenticated
+            .as_ref()
+            .and_then(|authenticated| authenticated.token_hash.as_deref())
+        {
             diesel::update(user_token::table)
                 .filter(user_token::token_hash.eq(token_hash))
                 .set(user_token::last_usage_time.eq(DateTime::now()))
@@ -81,7 +89,9 @@ pub async fn auth(State(state): State<AppState>, mut request: Request, next: Nex
 
 /// Returns true when the query string contains the exact `bump-login` parameter.
 fn has_bump_login_param(query: Option<&str>) -> bool {
-    query.is_some_and(|query| url::form_urlencoded::parse(query.as_bytes()).any(|(key, _)| key == "bump-login"))
+    query.is_some_and(|query| {
+        url::form_urlencoded::parse(query.as_bytes()).any(|(key, _)| key == "bump-login")
+    })
 }
 
 /// Answers 429 with a `Retry-After` header for a rate-limited username.
@@ -96,15 +106,24 @@ fn rate_limited_response(retry_after_secs: u64) -> Response {
     )
         .into_response();
     let mut response = response;
-    response
-        .headers_mut()
-        .insert(RETRY_AFTER, HeaderValue::from_str(&retry_after_secs.to_string()).expect("Retry-After must be a valid header"));
+    response.headers_mut().insert(
+        RETRY_AFTER,
+        HeaderValue::from_str(&retry_after_secs.to_string())
+            .expect("Retry-After must be a valid header"),
+    );
     response
 }
 
 /// Sends snapshot data to webhook URLs after modifying requests.
-pub async fn post_to_webhooks(State(state): State<AppState>, request: Request, next: Next) -> ApiResult<Response> {
-    let can_modify_database = matches!(request.method(), &Method::POST | &Method::PUT | &Method::DELETE);
+pub async fn post_to_webhooks(
+    State(state): State<AppState>,
+    request: Request,
+    next: Next,
+) -> ApiResult<Response> {
+    let can_modify_database = matches!(
+        request.method(),
+        &Method::POST | &Method::PUT | &Method::DELETE
+    );
     let user_ip = if state.config.trusted_proxy {
         request
             .headers()
@@ -117,7 +136,7 @@ pub async fn post_to_webhooks(State(state): State<AppState>, request: Request, n
                     .headers()
                     .get("x-real-ip")
                     .and_then(|v| v.to_str().ok())
-                    .map(|v| v.to_string())
+                    .map(std::string::ToString::to_string)
             })
     } else {
         None
@@ -141,7 +160,9 @@ pub async fn post_to_webhooks(State(state): State<AppState>, request: Request, n
             .into_iter()
             .collect();
 
-        let user_names: HashMap<i64, String> = if !user_ids.is_empty() {
+        let user_names: HashMap<i64, String> = if user_ids.is_empty() {
+            HashMap::new()
+        } else {
             user::table
                 .select((user::id, user::name))
                 .filter(user::id.eq_any(&user_ids))
@@ -149,8 +170,6 @@ pub async fn post_to_webhooks(State(state): State<AppState>, request: Request, n
                 .into_iter()
                 .map(|(id, name)| (id, name.to_string()))
                 .collect()
-        } else {
-            HashMap::new()
         };
 
         for snapshot in new_snapshots {
@@ -192,7 +211,12 @@ fn post_snapshot(
         }
 
         if LAST_POSTED_SNAPSHOT
-            .compare_exchange(last_posted_snapshot, snapshot.id, Ordering::SeqCst, Ordering::SeqCst)
+            .compare_exchange(
+                last_posted_snapshot,
+                snapshot.id,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            )
             .is_ok()
         {
             break;
@@ -221,7 +245,12 @@ struct WebhookPayload<'a> {
 }
 
 /// Sends `snapshot` data to given `url`.
-async fn post_to_webhook(url: Url, snapshot: Arc<Snapshot>, user_ip: Option<String>, user_name: Option<String>) {
+async fn post_to_webhook(
+    url: Url,
+    snapshot: Arc<Snapshot>,
+    user_ip: Option<String>,
+    user_name: Option<String>,
+) {
     const APPLICATION_JSON: HeaderValue = HeaderValue::from_static("application/json");
     let post = async || {
         let mut headers = HeaderMap::new();
@@ -240,7 +269,10 @@ async fn post_to_webhook(url: Url, snapshot: Arc<Snapshot>, user_ip: Option<Stri
             .timeout(Duration::from_secs(30))
             .build()?;
         let response = client.post(url.clone()).json(&payload).send().await?;
-        response.error_for_status().map(|_| ()).map_err(ApiError::from)
+        response
+            .error_for_status()
+            .map(|_| ())
+            .map_err(ApiError::from)
     };
 
     if let Err(err) = post().await {
@@ -274,18 +306,37 @@ mod test {
         const FAKE_TOKEN: Uuid = uuid!("ef94b18f-3244-4394-a529-5ea86b6fde93");
 
         let wrong_password = Some(header::basic_credentials_for("regular_user", "password123"));
-        verify_response_with_credentials(wrong_password, QUERY, "middleware/wrong_password").await?;
-
-        let wrong_username_with_basic = Some(header::basic_credentials_for("mystery_man29", TEST_PASSWORD));
-        verify_response_with_credentials(wrong_username_with_basic, QUERY, "middleware/wrong_username_with_basic")
+        verify_response_with_credentials(wrong_password, QUERY, "middleware/wrong_password")
             .await?;
 
-        let wrong_username_with_token = Some(header::token_credentials_for("fake_user", TEST_TOKEN));
-        verify_response_with_credentials(wrong_username_with_token, QUERY, "middleware/wrong_username_with_token")
-            .await?;
+        let wrong_username_with_basic = Some(header::basic_credentials_for(
+            "mystery_man29",
+            TEST_PASSWORD,
+        ));
+        verify_response_with_credentials(
+            wrong_username_with_basic,
+            QUERY,
+            "middleware/wrong_username_with_basic",
+        )
+        .await?;
 
-        let username_token_mismatch = Some(header::token_credentials_for("regular_user", TEST_TOKEN));
-        verify_response_with_credentials(username_token_mismatch, QUERY, "middleware/username_token_mismatch").await?;
+        let wrong_username_with_token =
+            Some(header::token_credentials_for("fake_user", TEST_TOKEN));
+        verify_response_with_credentials(
+            wrong_username_with_token,
+            QUERY,
+            "middleware/wrong_username_with_token",
+        )
+        .await?;
+
+        let username_token_mismatch =
+            Some(header::token_credentials_for("regular_user", TEST_TOKEN));
+        verify_response_with_credentials(
+            username_token_mismatch,
+            QUERY,
+            "middleware/username_token_mismatch",
+        )
+        .await?;
 
         let wrong_token = Some(header::token_credentials_for("regular_user", FAKE_TOKEN));
         verify_response_with_credentials(wrong_token, QUERY, "middleware/wrong_token").await?;
@@ -303,7 +354,10 @@ mod test {
                 user_token::enabled.eq(true),
                 user_token::expiration_time.eq(Some(DateTime::test_date())),
                 user_token::token_hash.eq(header::hash_token_hex(expired_token.as_bytes())),
-                user_token::token_secret.eq(token_crypto::encrypt_blob(&token_key, &expired_token.to_string())),
+                user_token::token_secret.eq(token_crypto::encrypt_blob(
+                    &token_key,
+                    &expired_token.to_string(),
+                )),
             ))
             .execute(&mut conn)?;
         let disabled_token = Uuid::new_v4();
@@ -315,21 +369,38 @@ mod test {
                 user_token::enabled.eq(false),
                 user_token::expiration_time.eq(None::<DateTime>),
                 user_token::token_hash.eq(header::hash_token_hex(disabled_token.as_bytes())),
-                user_token::token_secret.eq(token_crypto::encrypt_blob(&token_key, &disabled_token.to_string())),
+                user_token::token_secret.eq(token_crypto::encrypt_blob(
+                    &token_key,
+                    &disabled_token.to_string(),
+                )),
             ))
             .execute(&mut conn)?;
 
         let expired_token = Some(header::token_credentials_for("regular_user", expired_token));
         verify_response_with_credentials(expired_token, QUERY, "middleware/expired_token").await?;
 
-        let disabled_token = Some(header::token_credentials_for("regular_user", disabled_token));
-        verify_response_with_credentials(disabled_token, QUERY, "middleware/disabled_token").await?;
+        let disabled_token = Some(header::token_credentials_for(
+            "regular_user",
+            disabled_token,
+        ));
+        verify_response_with_credentials(disabled_token, QUERY, "middleware/disabled_token")
+            .await?;
 
         let missing_credentials = Some(String::new());
-        verify_response_with_credentials(missing_credentials, QUERY, "middleware/missing_credentials").await?;
+        verify_response_with_credentials(
+            missing_credentials,
+            QUERY,
+            "middleware/missing_credentials",
+        )
+        .await?;
 
         let unencoded_credentials = Some(format!("Basic regular_user:{TEST_PASSWORD}"));
-        verify_response_with_credentials(unencoded_credentials, QUERY, "middleware/unencoded_credentials").await?;
+        verify_response_with_credentials(
+            unencoded_credentials,
+            QUERY,
+            "middleware/unencoded_credentials",
+        )
+        .await?;
         Ok(())
     }
 
@@ -352,8 +423,10 @@ mod test {
             .await;
         assert_eq!(response.status_code(), 200);
         let body: serde_json::Value = serde_json::from_slice(response.as_bytes())?;
-        let token: Uuid = serde_json::from_value(body["token"].clone()).expect("create response must include the token");
-        let id: Uuid = serde_json::from_value(body["id"].clone()).expect("create response must include the token id");
+        let token: Uuid = serde_json::from_value(body["token"].clone())
+            .expect("create response must include the token");
+        let id: Uuid = serde_json::from_value(body["id"].clone())
+            .expect("create response must include the token id");
 
         let get_usage_time = |conn: &mut PgConnection| -> QueryResult<DateTime> {
             user_token::table
@@ -366,7 +439,10 @@ mod test {
 
         // Login without bump-login: the token usage time is not touched.
         let token_auth = header::token_credentials_for("regular_user", token);
-        let response = server.get("/comment/1").add_header(AUTHORIZATION, &token_auth).await;
+        let response = server
+            .get("/comment/1")
+            .add_header(AUTHORIZATION, &token_auth)
+            .await;
         assert_eq!(response.status_code(), 200);
         assert_eq!(get_usage_time(&mut conn)?, initial_usage);
 
@@ -404,7 +480,10 @@ mod test {
     /// Creates a throwaway user via anonymous self-registration. A unique name
     /// keeps the shared failed-login map off the seeded users' keys.
     async fn create_limiter_victim(server: &TestServer) -> (String, &'static str) {
-        let username = format!("limiter_victim_{}", &Uuid::new_v4().simple().to_string()[..12]);
+        let username = format!(
+            "limiter_victim_{}",
+            &Uuid::new_v4().simple().to_string()[..12]
+        );
         let password = TEST_PASSWORD;
         let response = server
             .post("/users")
@@ -414,8 +493,12 @@ mod test {
         (username, password)
     }
 
-    /// Deletes a throwaway user authenticated as itself (user_delete_self = regular).
-    async fn delete_limiter_victim(server: &TestServer, username: &str, auth: &str) -> ApiResult<()> {
+    /// Deletes a throwaway user authenticated as itself (`user_delete_self` = regular).
+    async fn delete_limiter_victim(
+        server: &TestServer,
+        username: &str,
+        auth: &str,
+    ) -> ApiResult<()> {
         let mut conn = get_connection()?;
         let dt: DateTime = user::table
             .select(user::last_edit_time)
@@ -445,10 +528,16 @@ mod test {
         // attempts answer 401, the next one is rate-limited with 429.
         let wrong = header::basic_credentials_for(&username, "wrong_password");
         for _ in 0..20 {
-            let response = server.get("/comment/1").add_header(AUTHORIZATION, &wrong).await;
+            let response = server
+                .get("/comment/1")
+                .add_header(AUTHORIZATION, &wrong)
+                .await;
             assert_eq!(response.status_code(), 401);
         }
-        let response = server.get("/comment/1").add_header(AUTHORIZATION, &wrong).await;
+        let response = server
+            .get("/comment/1")
+            .add_header(AUTHORIZATION, &wrong)
+            .await;
         assert_eq!(response.status_code(), 429);
         let body: serde_json::Value = serde_json::from_slice(response.as_bytes())?;
         assert_eq!(body["name"], "RateLimited");
@@ -456,7 +545,10 @@ mod test {
         // F-1 regression: the correct password must still authenticate during
         // the lockout instead of being rejected with 429.
         let correct = header::basic_credentials_for(&username, password);
-        let response = server.get("/comment/1").add_header(AUTHORIZATION, &correct).await;
+        let response = server
+            .get("/comment/1")
+            .add_header(AUTHORIZATION, &correct)
+            .await;
         assert_eq!(response.status_code(), 200);
 
         delete_limiter_victim(&server, &username, &correct).await
@@ -476,10 +568,16 @@ mod test {
         // Lock the username out with 21 wrong-password attempts.
         let wrong = header::basic_credentials_for(&username, "wrong_password");
         for _ in 0..20 {
-            let response = server.get("/comment/1").add_header(AUTHORIZATION, &wrong).await;
+            let response = server
+                .get("/comment/1")
+                .add_header(AUTHORIZATION, &wrong)
+                .await;
             assert_eq!(response.status_code(), 401);
         }
-        let response = server.get("/comment/1").add_header(AUTHORIZATION, &wrong).await;
+        let response = server
+            .get("/comment/1")
+            .add_header(AUTHORIZATION, &wrong)
+            .await;
         assert_eq!(response.status_code(), 429);
 
         // F-2: an ALL-CAPS variant of the username shares the budget (the key
@@ -487,7 +585,10 @@ mod test {
         // the map key was case-sensitive.
         let caps_username = username.to_ascii_uppercase();
         let wrong_caps = header::basic_credentials_for(&caps_username, "wrong_password");
-        let response = server.get("/comment/1").add_header(AUTHORIZATION, &wrong_caps).await;
+        let response = server
+            .get("/comment/1")
+            .add_header(AUTHORIZATION, &wrong_caps)
+            .await;
         assert_eq!(response.status_code(), 429);
         let body: serde_json::Value = serde_json::from_slice(response.as_bytes())?;
         assert_eq!(body["name"], "RateLimited");
@@ -495,7 +596,10 @@ mod test {
         // The correct password also authenticates through the normalized key
         // (F-1), clearing the shared history.
         let correct_caps = header::basic_credentials_for(&caps_username, password);
-        let response = server.get("/comment/1").add_header(AUTHORIZATION, &correct_caps).await;
+        let response = server
+            .get("/comment/1")
+            .add_header(AUTHORIZATION, &correct_caps)
+            .await;
         assert_eq!(response.status_code(), 200);
 
         delete_limiter_victim(&server, &username, &correct_caps).await

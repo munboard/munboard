@@ -9,12 +9,12 @@ use crate::search::preferences;
 use crate::string::{LargeString, SmallString};
 use crate::time::DateTime;
 use diesel::dsl::{exists, not};
-use serde_with::skip_serializing_none;
 use diesel::{
-    BelongingToDsl, ExpressionMethods, GroupedBy, Identifiable, PgConnection, QueryDsl, QueryResult,
-    JoinOnDsl, QueryableByName, RunQueryDsl,
+    BelongingToDsl, ExpressionMethods, GroupedBy, Identifiable, JoinOnDsl, PgConnection, QueryDsl,
+    QueryResult, QueryableByName, RunQueryDsl,
 };
 use serde::Serialize;
+use serde_with::skip_serializing_none;
 use server_macros::non_nullable_options;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -131,11 +131,21 @@ pub struct PoolInfo {
 }
 
 impl PoolInfo {
-    pub fn new(conn: &mut PgConnection, ctx: &Context, pool: Pool, fields: Mask<Field>) -> QueryResult<Self> {
+    pub fn new(
+        conn: &mut PgConnection,
+        ctx: &Context,
+        pool: Pool,
+        fields: Mask<Field>,
+    ) -> QueryResult<Self> {
         Self::new_batch(conn, ctx, vec![pool], fields).map(resource::single)
     }
 
-    pub fn new_from_id(conn: &mut PgConnection, ctx: &Context, pool_id: i64, fields: Mask<Field>) -> QueryResult<Self> {
+    pub fn new_from_id(
+        conn: &mut PgConnection,
+        ctx: &Context,
+        pool_id: i64,
+        fields: Mask<Field>,
+    ) -> QueryResult<Self> {
         Self::new_batch_from_ids(conn, ctx, &[pool_id], fields).map(resource::single)
     }
 
@@ -149,7 +159,8 @@ impl PoolInfo {
         let mut categories = f.exec(Field::Category, || get_categories(conn, &pools))?;
         let mut names = f.exec(Field::Names, || get_names(conn, &pools))?;
         let mut posts = f.exec(Field::Posts, || get_posts(conn, ctx, &pools))?;
-        let mut direct_posts = f.exec(Field::DirectPosts, || get_direct_posts(conn, ctx, &pools))?;
+        let mut direct_posts =
+            f.exec(Field::DirectPosts, || get_direct_posts(conn, ctx, &pools))?;
         let mut parents = f.exec(Field::Parent, || get_parents(conn, &pools))?;
         let mut ancestors = f.exec(Field::Ancestors, || get_ancestors(conn, &pools))?;
         let mut children = f.exec(Field::Children, || get_children(conn, &pools))?;
@@ -212,12 +223,23 @@ fn get_names(conn: &mut PgConnection, pools: &[Pool]) -> QueryResult<Vec<Vec<Sma
         .load::<PoolName>(conn)?
         .grouped_by(pools)
         .into_iter()
-        .map(|pool_names| pool_names.into_iter().map(|pool_name| pool_name.name).collect())
+        .map(|pool_names| {
+            pool_names
+                .into_iter()
+                .map(|pool_name| pool_name.name)
+                .collect()
+        })
         .collect())
 }
 
-fn get_direct_posts(conn: &mut PgConnection, ctx: &Context, pools: &[Pool]) -> QueryResult<Vec<Vec<MicroPost>>> {
-    let mut pool_posts = PoolPost::belonging_to(pools).order(pool_post::order).into_boxed();
+fn get_direct_posts(
+    conn: &mut PgConnection,
+    ctx: &Context,
+    pools: &[Pool],
+) -> QueryResult<Vec<Vec<MicroPost>>> {
+    let mut pool_posts = PoolPost::belonging_to(pools)
+        .order(pool_post::order)
+        .into_boxed();
 
     // Apply preference filters to pool posts
     if let Some(hidden_posts) = preferences::hidden_posts(ctx, pool_post::post_id) {
@@ -240,7 +262,11 @@ fn get_direct_posts(conn: &mut PgConnection, ctx: &Context, pools: &[Pool]) -> Q
         .collect())
 }
 
-fn get_posts(conn: &mut PgConnection, ctx: &Context, pools: &[Pool]) -> QueryResult<Vec<Vec<PoolPostInfo>>> {
+fn get_posts(
+    conn: &mut PgConnection,
+    ctx: &Context,
+    pools: &[Pool],
+) -> QueryResult<Vec<Vec<PoolPostInfo>>> {
     let descendants = get_descendants(conn, pools)?;
     let source_pool_ids: Vec<i64> = descendants.iter().map(|row| row.id).collect();
     let names: HashMap<i64, SmallString> = pool_name::table
@@ -259,12 +285,18 @@ fn get_posts(conn: &mut PgConnection, ctx: &Context, pools: &[Pool]) -> QueryRes
     }
     let mut posts_by_pool: HashMap<i64, Vec<PoolPost>> = HashMap::new();
     for pool_post in query.load::<PoolPost>(conn)? {
-        posts_by_pool.entry(pool_post.pool_id).or_default().push(pool_post);
+        posts_by_pool
+            .entry(pool_post.pool_id)
+            .or_default()
+            .push(pool_post);
     }
 
     let mut descendants_by_root: HashMap<i64, Vec<i64>> = HashMap::new();
     for descendant in descendants {
-        descendants_by_root.entry(descendant.root_id).or_default().push(descendant.id);
+        descendants_by_root
+            .entry(descendant.root_id)
+            .or_default()
+            .push(descendant.id);
     }
     Ok(pools
         .iter()
@@ -293,14 +325,21 @@ fn get_parents(conn: &mut PgConnection, pools: &[Pool]) -> QueryResult<Vec<Optio
     let pool_ids: Vec<_> = pools.iter().map(Identifiable::id).copied().collect();
     let parents: HashMap<i64, ParentPool> = pool_subpool::table
         .inner_join(pool_name::table.on(pool_name::pool_id.eq(pool_subpool::parent_id)))
-        .select((pool_subpool::child_id, pool_subpool::parent_id, pool_name::name))
+        .select((
+            pool_subpool::child_id,
+            pool_subpool::parent_id,
+            pool_name::name,
+        ))
         .filter(pool_subpool::child_id.eq_any(&pool_ids))
         .filter(PoolName::primary())
         .load::<(i64, i64, SmallString)>(conn)?
         .into_iter()
         .map(|(child_id, id, name)| (child_id, ParentPool { id, name }))
         .collect();
-    Ok(pools.iter().map(|pool| parents.get(&pool.id).cloned()).collect())
+    Ok(pools
+        .iter()
+        .map(|pool| parents.get(&pool.id).cloned())
+        .collect())
 }
 
 fn get_ancestors(conn: &mut PgConnection, pools: &[Pool]) -> QueryResult<Vec<Vec<ParentPool>>> {
@@ -308,7 +347,10 @@ fn get_ancestors(conn: &mut PgConnection, pools: &[Pool]) -> QueryResult<Vec<Vec
     get_ancestors_from_ids(conn, &pool_ids)
 }
 
-fn get_ancestors_from_ids(conn: &mut PgConnection, pool_ids: &[i64]) -> QueryResult<Vec<Vec<ParentPool>>> {
+fn get_ancestors_from_ids(
+    conn: &mut PgConnection,
+    pool_ids: &[i64],
+) -> QueryResult<Vec<Vec<ParentPool>>> {
     #[derive(QueryableByName)]
     struct Ancestor {
         #[diesel(sql_type = diesel::sql_types::BigInt)]
@@ -329,9 +371,15 @@ fn get_ancestors_from_ids(conn: &mut PgConnection, pool_ids: &[i64]) -> QueryRes
     .load(conn)?;
     let mut result: HashMap<i64, Vec<ParentPool>> = HashMap::new();
     for row in rows {
-        result.entry(row.root_id).or_default().push(ParentPool { id: row.id, name: row.name });
+        result.entry(row.root_id).or_default().push(ParentPool {
+            id: row.id,
+            name: row.name,
+        });
     }
-    Ok(pool_ids.iter().map(|pool_id| result.remove(pool_id).unwrap_or_default()).collect())
+    Ok(pool_ids
+        .iter()
+        .map(|pool_id| result.remove(pool_id).unwrap_or_default())
+        .collect())
 }
 
 fn get_children(conn: &mut PgConnection, pools: &[Pool]) -> QueryResult<Vec<Vec<ChildPool>>> {
@@ -375,7 +423,10 @@ fn get_children(conn: &mut PgConnection, pools: &[Pool]) -> QueryResult<Vec<Vec<
             ancestors: ancestors.get(&row.id).cloned().unwrap_or_default(),
         });
     }
-    Ok(pools.iter().map(|pool| result.remove(&pool.id).unwrap_or_default()).collect())
+    Ok(pools
+        .iter()
+        .map(|pool| result.remove(&pool.id).unwrap_or_default())
+        .collect())
 }
 
 #[derive(QueryableByName)]
@@ -463,8 +514,18 @@ mod test {
         assert_eq!(ancestors[1].last().map(|parent| parent.id), Some(4));
 
         let children = get_children(&mut conn, &pools).unwrap();
-        assert_eq!(children[0].as_slice().first().map(|child| child.id), Some(5));
-        assert_eq!(children[0].as_slice().first().and_then(|child| child.ancestors.last()).map(|parent| parent.id), Some(4));
+        assert_eq!(
+            children[0].as_slice().first().map(|child| child.id),
+            Some(5)
+        );
+        assert_eq!(
+            children[0]
+                .as_slice()
+                .first()
+                .and_then(|child| child.ancestors.last())
+                .map(|parent| parent.id),
+            Some(4)
+        );
         assert!(children[1].is_empty());
         reset_database();
     }

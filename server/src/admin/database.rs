@@ -4,10 +4,11 @@ use crate::content::hash::PostHash;
 use crate::filesystem::Directory;
 use crate::model::enums::MimeType;
 use crate::schema::{
-    comment, comment_score, comment_statistics, database_statistics, pool, pool_category, pool_category_statistics,
-    pool_post, pool_statistics, post, post_favorite, post_feature, post_note, post_relation, post_score,
-    post_statistics, post_tag, tag, tag_category, tag_category_statistics, tag_implication, tag_statistics,
-    tag_suggestion, user, user_statistics,
+    comment, comment_score, comment_statistics, database_statistics, pool, pool_category,
+    pool_category_statistics, pool_post, pool_statistics, post, post_favorite, post_feature,
+    post_note, post_relation, post_score, post_statistics, post_tag, tag, tag_category,
+    tag_category_statistics, tag_implication, tag_statistics, tag_suggestion, user,
+    user_statistics,
 };
 use crate::time::{DateTime, Timer};
 use crate::{admin, filesystem};
@@ -27,7 +28,11 @@ pub fn reset_filenames(state: &AppState) {
 
 pub fn reset_filenames_impl(state: &AppState) -> AdminResult<()> {
     let _timer = Timer::new("reset_filenames");
-    if state.config.path(Directory::GeneratedThumbnails).try_exists()? {
+    if state
+        .config
+        .path(Directory::GeneratedThumbnails)
+        .try_exists()?
+    {
         let progress = ProgressReporter::new("Generated thumbnails renamed", PRINT_INTERVAL);
         for entry in WalkDir::new(state.config.path(Directory::GeneratedThumbnails)) {
             admin::is_cancelled()?;
@@ -52,7 +57,11 @@ pub fn reset_filenames_impl(state: &AppState) -> AdminResult<()> {
             }
         }
     }
-    if state.config.path(Directory::CustomThumbnails).try_exists()? {
+    if state
+        .config
+        .path(Directory::CustomThumbnails)
+        .try_exists()?
+    {
         let progress = ProgressReporter::new("Custom thumbnails renamed", PRINT_INTERVAL);
         for entry in WalkDir::new(state.config.path(Directory::CustomThumbnails)) {
             admin::is_cancelled()?;
@@ -102,7 +111,8 @@ pub fn reset_filenames_impl(state: &AppState) -> AdminResult<()> {
                     warn!("Post {post_id} has no file extension");
                 }
 
-                let mut new_path = PostHash::new(&state.config, post_id).content_path(MimeType::Png);
+                let mut new_path =
+                    PostHash::new(&state.config, post_id).content_path(MimeType::Png);
                 new_path.set_extension(path.extension().unwrap_or(OsStr::new("")));
                 new_path
             };
@@ -152,7 +162,11 @@ pub fn reset_thumbnail_sizes_impl(state: &AppState) -> AdminResult<()> {
             progress.increment();
         }
     }
-    if state.config.path(Directory::GeneratedThumbnails).try_exists()? {
+    if state
+        .config
+        .path(Directory::GeneratedThumbnails)
+        .try_exists()?
+    {
         let progress = ProgressReporter::new("Generated thumbnail sizes cached", PRINT_INTERVAL);
         for entry in WalkDir::new(state.config.path(Directory::GeneratedThumbnails)) {
             admin::is_cancelled()?;
@@ -176,7 +190,11 @@ pub fn reset_thumbnail_sizes_impl(state: &AppState) -> AdminResult<()> {
             progress.increment();
         }
     }
-    if state.config.path(Directory::CustomThumbnails).try_exists()? {
+    if state
+        .config
+        .path(Directory::CustomThumbnails)
+        .try_exists()?
+    {
         let progress = ProgressReporter::new("Custom thumbnails sizes cached", PRINT_INTERVAL);
         for entry in WalkDir::new(state.config.path(Directory::CustomThumbnails)) {
             admin::is_cancelled()?;
@@ -321,7 +339,10 @@ pub fn reset_relation_stats(state: &AppState) -> AdminResult<()> {
             .filter(post_favorite::user_id.eq(user_id))
             .count()
             .first(&mut conn)?;
-        let upload_count: i64 = post::table.filter(post::user_id.eq(user_id)).count().first(&mut conn)?;
+        let upload_count: i64 = post::table
+            .filter(post::user_id.eq(user_id))
+            .count()
+            .first(&mut conn)?;
         diesel::update(user_statistics::table.find(user_id))
             .set((
                 user_statistics::comment_count.eq(comment_count),

@@ -61,7 +61,10 @@ async fn get(
     connection_pool
         .transaction(move |conn| {
             let (post_count, disk_usage) = database_statistics::table
-                .select((database_statistics::post_count, database_statistics::disk_usage))
+                .select((
+                    database_statistics::post_count,
+                    database_statistics::disk_usage,
+                ))
                 .first(conn)?;
             let latest_feature: Option<PostFeature> = post_feature::table
                 .order(post_feature::time.desc())

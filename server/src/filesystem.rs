@@ -33,8 +33,9 @@ pub enum Directory {
 
 /// Returns the size of the file at `path` in bytes as an i64
 pub fn file_size(path: &Path) -> std::io::Result<i64> {
-    path.metadata()
-        .map(|metadata| i64::try_from(metadata.len()).expect("File size must be less than i64::MAX"))
+    path.metadata().map(|metadata| {
+        i64::try_from(metadata.len()).expect("File size must be less than i64::MAX")
+    })
 }
 
 /// Saves streamed file contents to the temporary uploads folder as a `mime_type` file.
@@ -88,7 +89,11 @@ where
 
 /// Saves custom avatar `thumbnail` for user with name `username` to disk.
 /// Returns size of the thumbnail in bytes.
-pub fn save_custom_avatar(config: &Config, username: &str, thumbnail: &DynamicImage) -> ImageResult<i64> {
+pub fn save_custom_avatar(
+    config: &Config,
+    username: &str,
+    thumbnail: &DynamicImage,
+) -> ImageResult<i64> {
     let avatar_path = config.custom_avatar_path(username);
     ensure_not_symlink(&avatar_path)?;
     create_parent_directories(&avatar_path)?;
@@ -122,7 +127,10 @@ pub fn save_post_thumbnail(
 }
 
 /// Deletes thumbnail of `post` from disk, if it exists.
-pub fn delete_post_thumbnail(post: &PostHash, thumbnail_type: ThumbnailCategory) -> std::io::Result<()> {
+pub fn delete_post_thumbnail(
+    post: &PostHash,
+    thumbnail_type: ThumbnailCategory,
+) -> std::io::Result<()> {
     let thumbnail_path = match thumbnail_type {
         ThumbnailCategory::Generated => post.generated_thumbnail_path(),
         ThumbnailCategory::Custom => post.custom_thumbnail_path(),
@@ -152,12 +160,19 @@ pub fn swap_posts(
     mime_type_b: MimeType,
 ) -> std::io::Result<()> {
     // No special cases needed here because generated thumbnails always exists and their type is always .jpg
-    swap_files(config, &post_a.generated_thumbnail_path(), &post_b.generated_thumbnail_path())?;
+    swap_files(
+        config,
+        &post_a.generated_thumbnail_path(),
+        &post_b.generated_thumbnail_path(),
+    )?;
 
     // Handle the four distinct cases of custom thumbnails existing/not existing
     let custom_thumbnail_path_a = post_a.custom_thumbnail_path();
     let custom_thumbnail_path_b = post_b.custom_thumbnail_path();
-    match (custom_thumbnail_path_a.try_exists()?, custom_thumbnail_path_b.try_exists()?) {
+    match (
+        custom_thumbnail_path_a.try_exists()?,
+        custom_thumbnail_path_b.try_exists()?,
+    ) {
         (true, true) => swap_files(config, &custom_thumbnail_path_a, &custom_thumbnail_path_b)?,
         (true, false) => move_file(&custom_thumbnail_path_a, &custom_thumbnail_path_b)?,
         (false, true) => move_file(&custom_thumbnail_path_b, &custom_thumbnail_path_a)?,
@@ -255,7 +270,10 @@ fn remove_if_exists(file: &Path) -> std::io::Result<()> {
 
 /// Removes any files in the temporary uploads directory that are contained within `stale_uploads`.
 /// Returns a set of files that are currently in the temporary uploads directory.
-fn remove_stale_uploads(config: &Config, stale_uploads: &HashSet<PathBuf>) -> std::io::Result<HashSet<PathBuf>> {
+fn remove_stale_uploads(
+    config: &Config,
+    stale_uploads: &HashSet<PathBuf>,
+) -> std::io::Result<HashSet<PathBuf>> {
     let temporary_uploads_path = config.path(Directory::TemporaryUploads);
     if !temporary_uploads_path.try_exists()? {
         return Ok(HashSet::new());

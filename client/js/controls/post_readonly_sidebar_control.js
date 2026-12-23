@@ -38,8 +38,10 @@ class PostReadonlySidebarControl extends events.EventTarget {
 
         this._installFav();
         this._installScore();
-        this._installFitButtons();
-        this._syncFitButton();
+        if (this._fitBothButtonNode) {
+            this._installFitButtons();
+            this._syncFitButton();
+        }
     }
 
     get _scoreContainerNode() {

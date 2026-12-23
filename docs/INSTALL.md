@@ -105,7 +105,7 @@ The server reads `server/config.toml`. The important settings are:
 
 The example configuration in `client/nginx.conf.docker` applies the following security defaults. The server itself does not serve HTTP; an nginx (or similar) reverse proxy in front of it must implement them.
 
-- Security headers are sent on every response, including error responses: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, a starting-point `Content-Security-Policy`, and `Strict-Transport-Security` when the request arrived over HTTPS.
+- Security headers are sent on every response, including error responses: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, a starting-point `Content-Security-Policy`, and `Strict-Transport-Security` when the request arrived over HTTPS. PDF post files are the exception: they allow framing by the same origin so the post viewer can display them, while still blocking other sites.
 - The API documentation at `/docs` and `/apidoc` is private by default. Only the loopback interface and private network ranges (`127.0.0.1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`) may access it; all other clients receive `403`.
 - Requests to `/data/temporary-uploads/` always receive `403`. The temporary upload staging files are internal only and must never be public.
 - CORS is same-origin only. nginx mirrors the request's `Origin` header back only when the origin matches the `Host` header the browser used. There is no wildcard `Access-Control-Allow-Origin`. The bundled client is served from the same origin and does not need the header.

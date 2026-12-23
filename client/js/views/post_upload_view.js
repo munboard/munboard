@@ -9,6 +9,17 @@ const FileDropperControl = require("../controls/file_dropper_control.js");
 const template = views.getTemplate("post-upload");
 const rowTemplate = views.getTemplate("post-upload-row");
 
+function _clampSimilarityThreshold(value, fallback) {
+    if (value === "" || value === null || value === undefined) {
+        return fallback;
+    }
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) {
+        return fallback;
+    }
+    return Math.min(100, Math.max(0, Math.round(parsed)));
+}
+
 function _mimeTypeToPostType(mimeType) {
     return (
         {
@@ -159,6 +170,7 @@ class PostUploadView extends events.EventTarget {
         this._ctx = ctx;
         this._hostNode = document.getElementById("content-holder");
 
+        this._similarityThreshold = settings.get().uploadSimilarityThreshold;
         views.replaceContent(
             this._hostNode,
             template({ settings: settings.get() })
@@ -195,11 +207,9 @@ class PostUploadView extends events.EventTarget {
         this._formNode.addEventListener("submit", (e) =>
             this._evtFormSubmit(e)
         );
-        this._similarityThresholdNode.addEventListener("input", (e) => {
-            const value = Number(e.target.value);
-            this._similarityThresholdValueNode.textContent = `${value}%`;
-            settings.save({ uploadSimilarityThreshold: value }, true);
-        });
+        this._similarityThresholdInputNode.addEventListener("change", () =>
+            this._evtSimilarityThresholdChange()
+        );
         this._formNode.classList.add("inactive");
     }
 
@@ -293,6 +303,16 @@ class PostUploadView extends events.EventTarget {
         this.addUploadables(e.detail.urls.map((url) => new Url(url)));
     }
 
+    _evtSimilarityThresholdChange() {
+        const threshold = _clampSimilarityThreshold(
+            this._similarityThresholdInputNode.value,
+            this._similarityThreshold
+        );
+        this._similarityThreshold = threshold;
+        this._similarityThresholdInputNode.value = threshold;
+        settings.save({ uploadSimilarityThreshold: threshold }, true);
+    }
+
     _evtCancelButtonClick(e) {
         e.preventDefault();
         this._emit("cancel");
@@ -300,6 +320,7 @@ class PostUploadView extends events.EventTarget {
 
     _evtFormSubmit(e) {
         e.preventDefault();
+        this._evtSimilarityThresholdChange();
         for (let uploadable of this._uploadables) {
             this._updateUploadableFromDom(uploadable);
         }
@@ -380,11 +401,9 @@ class PostUploadView extends events.EventTarget {
                     skipDuplicates: this._skipDuplicatesCheckboxNode.checked,
                     alwaysUploadSimilar:
                         this._alwaysUploadSimilarCheckboxNode.checked,
-                    uploadSimilarityThreshold: Number(
-                        this._similarityThresholdNode.value
-                    ),
                     pauseRemainOnError:
                         this._pauseRemainOnErrorCheckboxNode.checked,
+                    similarityThreshold: this._similarityThreshold / 100,
                 },
             })
         );
@@ -460,12 +479,10 @@ class PostUploadView extends events.EventTarget {
         );
     }
 
-    get _similarityThresholdNode() {
-        return this._hostNode.querySelector("form [name=similarity-threshold]");
-    }
-
-    get _similarityThresholdValueNode() {
-        return this._hostNode.querySelector(".similarity-threshold-value");
+    get _similarityThresholdInputNode() {
+        return this._hostNode.querySelector(
+            "form [name=similarity-threshold]"
+        );
     }
 
     get _submitButtonNode() {

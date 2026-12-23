@@ -459,10 +459,19 @@ async fn feature(
         .map(Json)
 }
 
+fn resolve_similarity_threshold(requested: Option<f64>, default: f64) -> ApiResult<f64> {
+    match requested {
+        Some(threshold) if !threshold.is_finite() || !(0.0..=1.0).contains(&threshold) => {
+            Err(ApiError::InvalidSimilarityThreshold)
+        }
+        Some(threshold) => Ok(threshold),
+        None => Ok(default),
+    }
+}
+
 async fn reverse_search_impl(
     ctx: Ctx,
     params: ResourceParams<Field>,
-    min_similarity: Option<u8>,
     body: ReverseSearchBody,
 ) -> ApiResult<Json<ReverseSearchResponse>> {
     ctx.verify_privilege(Action::PostReverseSearch)?;
@@ -472,14 +481,17 @@ async fn reverse_search_impl(
         ctx.verify_privilege(Action::UploadUseDownloader)?;
     }
 
+    let similarity_threshold = resolve_similarity_threshold(
+        body.similarity_threshold,
+        ctx.config.post_similarity_threshold,
+    )?;
+    let distance_threshold = 1.0 - similarity_threshold;
+
     let content =
         Content::new(body.content_token, body.content_url).ok_or(ApiError::MissingContent(ResourceType::Post))?;
     let content_properties = content.compute_properties(&ctx).await?;
 
     let Ctx(ctx, connection_pool) = ctx;
-    let similarity_threshold = min_similarity
-        .map(|percentage| f64::from(percentage) / 100.0)
-        .unwrap_or(ctx.config.post_similarity_threshold);
     connection_pool
         .transaction(move |conn| {
             let _timer = crate::time::Timer::new("reverse search");
@@ -504,7 +516,6 @@ async fn reverse_search_impl(
                 .filter(|post_signature| Some(post_signature.post_id) != exact_post.as_ref().map(|post| post.id))
                 .filter_map(|post_signature| {
                     let distance = signature::distance(&content_signature_cache, &post_signature.signature);
-                    let distance_threshold = 1.0 - similarity_threshold;
                     (distance <= distance_threshold).then_some((post_signature.post_id, distance))
                 })
                 .collect();
@@ -527,7 +538,7 @@ async fn reverse_search_impl(
 }
 
 /// Request body for reverse image search.
-#[derive(Deserialize, ToSchema)]
+#[derive(Default, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct ReverseSearchBody {
     /// Token referencing previously uploaded content.
@@ -535,28 +546,9 @@ struct ReverseSearchBody {
     content_token: Option<UploadToken>,
     /// URL to fetch image content from.
     content_url: Option<Url>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ReverseSearchParams {
-    #[serde(flatten)]
-    resource: ResourceParams<Field>,
-    #[serde(default, deserialize_with = "deserialize_min_similarity")]
-    min_similarity: Option<u8>,
-}
-
-fn deserialize_min_similarity<'de, D>(deserializer: D) -> Result<Option<u8>, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    let value = Option::<u8>::deserialize(deserializer)?;
-    match value {
-        Some(percentage) if percentage > 100 => {
-            Err(serde::de::Error::custom("minSimilarity must be between 0 and 100"))
-        }
-        _ => Ok(value),
-    }
+    /// Minimum visual similarity score in the range [0.0, 1.0].
+    #[schema(minimum = 0.0, maximum = 1.0)]
+    similarity_threshold: Option<f64>,
 }
 
 /// A post with its visual similarity distance.
@@ -584,10 +576,7 @@ struct ReverseSearchResponse {
     post,
     path = "/posts/reverse-search",
     tag = POST_TAG,
-    params(
-        ResourceParams<Field>,
-        ("minSimilarity" = Option<u8>, Query, description = "Minimum similarity percentage for returned related posts", minimum = 0, maximum = 100, example = 55),
-    ),
+    params(ResourceParams<Field>),
     request_body(
         content(
             (ReverseSearchBody = "application/json"),
@@ -598,38 +587,32 @@ struct ReverseSearchResponse {
         (status = 200, body = ReverseSearchResponse),
         (status = 400, description = "Reverse search content is missing"),
         (status = 403, description = "Privileges are too low"),
+        (status = 422, description = "Similarity threshold is invalid"),
     ),
 )]
 async fn reverse_search(
     ctx: Ctx,
-    Query(params): Query<ReverseSearchParams>,
+    Query(params): Query<ResourceParams<Field>>,
     body: JsonOrMultipart<ReverseSearchBody>,
 ) -> ApiResult<Json<ReverseSearchResponse>> {
     ctx.verify_privilege(Action::PostReverseSearch)?;
 
     match body {
-        JsonOrMultipart::Json(payload) => {
-            reverse_search_impl(ctx, params.resource, params.min_similarity, payload).await
-        }
+        JsonOrMultipart::Json(payload) => reverse_search_impl(ctx, params, payload).await,
         JsonOrMultipart::Multipart(payload) => {
             let decoded_body = upload::extract(&ctx.config, payload, [PartName::Content]).await?;
-            let reverse_search_body = if let [Some(content_token)] = decoded_body.files {
-                ReverseSearchBody {
-                    content_token: Some(content_token),
-                    content_url: None,
-                }
-            } else if let Some(metadata) = decoded_body.metadata {
+            let [content_token] = decoded_body.files;
+            let mut reverse_search_body = if let Some(metadata) = decoded_body.metadata {
                 serde_json::from_slice(&metadata)?
+            } else if content_token.is_some() {
+                ReverseSearchBody::default()
             } else {
                 return Err(ApiError::MissingFormData);
             };
-            reverse_search_impl(
-                ctx,
-                params.resource,
-                params.min_similarity,
-                reverse_search_body,
-            )
-            .await
+            if let Some(content_token) = content_token {
+                reverse_search_body.content_token = Some(content_token);
+            }
+            reverse_search_impl(ctx, params, reverse_search_body).await
         }
     }
 }
@@ -1549,21 +1532,49 @@ mod test {
     }
 
     #[test]
-    fn reverse_search_min_similarity_is_validated() {
-        let valid = serde_json::from_value::<super::ReverseSearchParams>(serde_json::json!({
-            "minSimilarity": 100,
-            "fields": "",
-        }))
-        .expect("A 100 percent similarity threshold should be accepted");
-        assert_eq!(valid.min_similarity, Some(100));
+    fn reverse_search_body_deserializes_similarity_threshold() {
+        let with_threshold: super::ReverseSearchBody = serde_json::from_str(
+            r#"{"contentUrl":"https://example.com/image.png","similarityThreshold":0.85}"#,
+        )
+        .unwrap();
+        assert_eq!(with_threshold.similarity_threshold, Some(0.85));
 
-        assert!(
-            serde_json::from_value::<super::ReverseSearchParams>(serde_json::json!({
-                "minSimilarity": 101,
-                "fields": "",
-            }))
-            .is_err()
+        let without_threshold: super::ReverseSearchBody =
+            serde_json::from_str(r#"{"contentUrl":"https://example.com/image.png"}"#).unwrap();
+        assert_eq!(without_threshold.similarity_threshold, None);
+
+    }
+
+    #[test]
+    fn reverse_search_similarity_threshold_validation() {
+        assert_eq!(
+            super::resolve_similarity_threshold(None, 0.55).unwrap(),
+            0.55
         );
+        assert_eq!(
+            super::resolve_similarity_threshold(Some(0.0), 0.55).unwrap(),
+            0.0
+        );
+        assert_eq!(
+            super::resolve_similarity_threshold(Some(0.55), 0.55).unwrap(),
+            0.55
+        );
+        assert_eq!(
+            super::resolve_similarity_threshold(Some(1.0), 0.55).unwrap(),
+            1.0
+        );
+
+        for invalid in [-0.01, 1.01, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let err = super::resolve_similarity_threshold(Some(invalid), 0.55).unwrap_err();
+            assert!(matches!(
+                err,
+                crate::api::error::ApiError::InvalidSimilarityThreshold
+            ));
+            assert_eq!(
+                err.status_code(),
+                axum::http::StatusCode::UNPROCESSABLE_ENTITY
+            );
+        }
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 1)]

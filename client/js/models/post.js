@@ -226,13 +226,11 @@ class Post extends events.EventTarget {
 
     static reverseSearch(
         content,
-        minSimilarity = settings.get().uploadSimilarityThreshold
+        similarityThreshold = settings.get().uploadSimilarityThreshold / 100
     ) {
         let apiPromise = api.post(
-            uri.formatApiLink("posts", "reverse-search", {
-                minSimilarity: String(minSimilarity),
-            }),
-            {},
+            uri.formatApiLink("posts", "reverse-search"),
+            { similarityThreshold },
             { content: content }
         );
         let returnedPromise = apiPromise.then((response) => {

@@ -42,49 +42,20 @@ $cancel-button-color = tomato
         margin-top: 5px
 
     .cancel
-        margin-top: 1em
         background: $cancel-button-color
         border-color: $cancel-button-color
         &:focus
             border: 2px solid $text-color
 
-    .skip-duplicates
-        margin-left: 1em
-
-    .always-upload-similar
-        margin-left: 1em
-
-    .pause-remain-on-error
-        margin-left: 1em
-
     .similarity-threshold
-        display: inline-flex
-        align-items: center
-        gap: 0.5em
-        margin: 0
-        padding: 0.25em 0.6em
-        border: 1px solid $line-color
-        border-radius: 0.25em
-        background: $active-tab-background-color
-        font-size: 90%
         white-space: nowrap
+        label
+            display: inline-flex
+            align-items: center
+            gap: 0.4em
 
-        &:focus-within
-            outline: 2px solid $main-color
-
-        .similarity-threshold-value
-            min-width: 2.67em
-            font-weight: bold
-            text-align: right
-
-        input[type=range]
-            width: 9em
-            margin: 0
-            padding: 0
-
-    .darktheme & .similarity-threshold
-        border-color: rgba(255, 255, 255, 0.12)
-        background: $active-tab-background-color-darktheme
+        input[type=number]
+            width: 4em
 
     form>.messages
         margin-top: 1em

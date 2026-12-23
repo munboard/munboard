@@ -65,7 +65,7 @@ class PostUploadController {
                             uploadable,
                             e.detail.skipDuplicates,
                             e.detail.alwaysUploadSimilar,
-                            e.detail.uploadSimilarityThreshold
+                            e.detail.similarityThreshold
                         ).catch((error) => {
                             anyFailures = true;
                             if (error.uploadable) {
@@ -121,14 +121,14 @@ class PostUploadController {
         uploadable,
         skipDuplicates,
         alwaysUploadSimilar,
-        uploadSimilarityThreshold
+        similarityThreshold
     ) {
         progress.start();
         let reverseSearchPromise = Promise.resolve();
         if (!uploadable.lookalikesConfirmed) {
             reverseSearchPromise = Post.reverseSearch(
                 uploadable.url || uploadable.file,
-                uploadSimilarityThreshold
+                similarityThreshold
             );
         }
         this._lastCancellablePromise = reverseSearchPromise;

@@ -29,13 +29,14 @@
                 }) %>
             </span>
 
-            <label class='similarity-threshold'>
-                Similar post warning threshold:
-                <output class='similarity-threshold-value'><%- ctx.settings.uploadSimilarityThreshold %>%</output>
-                <input type='range' name='similarity-threshold' min='0' max='100' step='1'
-                    value='<%- ctx.settings.uploadSimilarityThreshold %>'
-                    aria-label='Minimum match percentage for related media'/>
-            </label>
+            <span class='similarity-threshold'>
+                <label>
+                    Similarity threshold
+                    <input type='number' name='similarity-threshold' min='0' max='100' step='1'
+                         value='<%= ctx.settings.uploadSimilarityThreshold %>'/>
+                    <span class='unit'>%</span>
+                </label>
+            </span>
 
             <input type='button' value='Cancel' class='cancel'/>
         </div>

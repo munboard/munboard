@@ -867,11 +867,12 @@ data.
 ### Reverse image search
 - **Request**
 
-    `POST /posts/reverse-search?minSimilarity=<percentage>`
+    `POST /posts/reverse-search`
 
-    The optional `minSimilarity` query parameter sets the minimum match
-    percentage for returned related posts (0-100). If omitted, the server uses
-    `post_similarity_threshold` from its configuration.
+    The optional `similarityThreshold` request body field sets the minimum
+    match score as a fraction from 0.0 to 1.0. If omitted, the server uses
+    `post_similarity_threshold` from its configuration. For multipart requests,
+    include the field in the JSON metadata.
 
 - **Files**
 
@@ -884,6 +885,7 @@ data.
 - **Errors**
 
     - privileges are too low
+    - the similarity threshold is outside the range 0.0 to 1.0
 
 - **Description**
 

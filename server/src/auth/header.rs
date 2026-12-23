@@ -111,12 +111,16 @@ async fn basic_access_authentication(
     state: &AppState,
     credentials: &str,
 ) -> Result<AuthenticatedClient, AuthenticateError> {
-    let (username, password) = decode_credentials(credentials).map_err(|err| AuthenticateError::Auth(err.into()))?;
+    let (username, password) = decode_credentials(credentials).map_err(AuthenticateError::Auth)?;
 
     let window = Duration::from_secs(state.config.rate_limit_window_secs);
     let now = Instant::now();
 
-    let mut conn = state.connection_pool.get().await.map_err(|err| AuthenticateError::Auth(err.into()))?;
+    let mut conn = state
+        .connection_pool
+        .get()
+        .await
+        .map_err(|err| AuthenticateError::Auth(err.into()))?;
 
     // For security reasons, don't give any indication to the user if it was the password
     // or the username that was incorrect.
@@ -128,41 +132,41 @@ async fn basic_access_authentication(
         .map_err(|err| AuthenticateError::Auth(err.into()))?;
     let hash = result
         .as_ref()
-        .map(|(_, _, h)| h.as_str())
-        .unwrap_or(auth::password::DUMMY_PASSWORD_HASH);
+        .map_or(auth::password::DUMMY_PASSWORD_HASH, |(_, _, h)| h.as_str());
     let password_ok = auth::password::is_valid_password(&state.config, hash, &password).is_ok();
-    match result.filter(|_| password_ok) {
-        Some((user_id, rank, _)) => {
-            clear_failed_logins(&username);
-            Ok(AuthenticatedClient {
-                client: Client::new(Some(user_id), rank),
-                token_hash: None,
-            })
+    if let Some((user_id, rank, _)) = result.filter(|_| password_ok) {
+        clear_failed_logins(&username);
+        Ok(AuthenticatedClient {
+            client: Client::new(Some(user_id), rank),
+            token_hash: None,
+        })
+    } else {
+        // The limit is checked after the (failed) verification above but
+        // before recording this attempt, so the budget is unchanged from
+        // the pre-fix flow: `max_failures` failed attempts answer 401 and
+        // the next one answers 429. A correct password never reaches this
+        // branch, so it always succeeds (F-1).
+        if let Some(retry_after_secs) =
+            failed_login_retry_after(&username, state.config.rate_limit_max_failures, window, now)
+        {
+            return Err(AuthenticateError::RateLimited { retry_after_secs });
         }
-        None => {
-            // The limit is checked after the (failed) verification above but
-            // before recording this attempt, so the budget is unchanged from
-            // the pre-fix flow: `max_failures` failed attempts answer 401 and
-            // the next one answers 429. A correct password never reaches this
-            // branch, so it always succeeds (F-1).
-            if let Some(retry_after_secs) =
-                failed_login_retry_after(&username, state.config.rate_limit_max_failures, window, now)
-            {
-                return Err(AuthenticateError::RateLimited { retry_after_secs });
-            }
-            record_failed_login(&username, window, Instant::now());
-            Err(AuthenticateError::Auth(AuthenticationError::UsernamePasswordMismatch))
-        }
+        record_failed_login(&username, window, Instant::now());
+        Err(AuthenticateError::Auth(AuthenticationError::UsernamePasswordMismatch))
     }
 }
 
 /// Checks that the given `credentials` are of the form "username:token"
 /// and that the username/token combination is valid and non-expired.
 async fn token_authentication(state: &AppState, credentials: &str) -> Result<AuthenticatedClient, AuthenticateError> {
-    let (username, unparsed_token) = decode_credentials(credentials).map_err(|err| AuthenticateError::Auth(err.into()))?;
+    let (username, unparsed_token) = decode_credentials(credentials).map_err(AuthenticateError::Auth)?;
     let token = Uuid::parse_str(&unparsed_token).map_err(|err| AuthenticateError::Auth(err.into()))?;
     let token_hash = hash_token_hex(token.as_bytes());
-    let mut conn = state.connection_pool.get().await.map_err(|err| AuthenticateError::Auth(err.into()))?;
+    let mut conn = state
+        .connection_pool
+        .get()
+        .await
+        .map_err(|err| AuthenticateError::Auth(err.into()))?;
 
     let (user_id, rank, enabled, expiration_time): (i64, UserRank, bool, Option<DateTime>) = user_token::table
         .inner_join(user::table)
@@ -205,7 +209,9 @@ const MAX_RECORDED_USERNAME_LEN: usize = 64;
 /// `max_failures` failed attempts within `window`, or `None` when the username
 /// may still attempt authentication.
 fn failed_login_retry_after(username: &str, max_failures: usize, window: Duration, now: Instant) -> Option<u64> {
-    let attempts = FAILED_LOGIN_ATTEMPTS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let attempts = FAILED_LOGIN_ATTEMPTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let cutoff = now.checked_sub(window).unwrap_or(now);
     let failures: Vec<Instant> = attempts
         .get(&username.to_lowercase())
@@ -222,7 +228,9 @@ fn record_failed_login(username: &str, window: Duration, now: Instant) {
     if username.len() > MAX_RECORDED_USERNAME_LEN {
         return;
     }
-    let mut attempts = FAILED_LOGIN_ATTEMPTS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut attempts = FAILED_LOGIN_ATTEMPTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let cutoff = now.checked_sub(window).unwrap_or(now);
     let failures = attempts.entry(username.to_lowercase()).or_default();
     failures.retain(|&time| time > cutoff);
@@ -244,7 +252,9 @@ fn record_failed_login(username: &str, window: Duration, now: Instant) {
 
 /// Clears the failed-attempt history of `username` after a successful login.
 fn clear_failed_logins(username: &str) {
-    let mut attempts = FAILED_LOGIN_ATTEMPTS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut attempts = FAILED_LOGIN_ATTEMPTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     attempts.remove(&username.to_lowercase());
 }
 

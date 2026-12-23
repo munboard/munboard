@@ -9,12 +9,12 @@ use crate::search::preferences;
 use crate::string::{LargeString, SmallString};
 use crate::time::DateTime;
 use diesel::dsl::{exists, not};
-use serde_with::skip_serializing_none;
 use diesel::{
-    BelongingToDsl, ExpressionMethods, GroupedBy, Identifiable, PgConnection, QueryDsl, QueryResult,
-    JoinOnDsl, QueryableByName, RunQueryDsl,
+    BelongingToDsl, ExpressionMethods, GroupedBy, Identifiable, JoinOnDsl, PgConnection, QueryDsl, QueryResult,
+    QueryableByName, RunQueryDsl,
 };
 use serde::Serialize;
+use serde_with::skip_serializing_none;
 use server_macros::non_nullable_options;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -264,7 +264,10 @@ fn get_posts(conn: &mut PgConnection, ctx: &Context, pools: &[Pool]) -> QueryRes
 
     let mut descendants_by_root: HashMap<i64, Vec<i64>> = HashMap::new();
     for descendant in descendants {
-        descendants_by_root.entry(descendant.root_id).or_default().push(descendant.id);
+        descendants_by_root
+            .entry(descendant.root_id)
+            .or_default()
+            .push(descendant.id);
     }
     Ok(pools
         .iter()
@@ -329,9 +332,15 @@ fn get_ancestors_from_ids(conn: &mut PgConnection, pool_ids: &[i64]) -> QueryRes
     .load(conn)?;
     let mut result: HashMap<i64, Vec<ParentPool>> = HashMap::new();
     for row in rows {
-        result.entry(row.root_id).or_default().push(ParentPool { id: row.id, name: row.name });
+        result.entry(row.root_id).or_default().push(ParentPool {
+            id: row.id,
+            name: row.name,
+        });
     }
-    Ok(pool_ids.iter().map(|pool_id| result.remove(pool_id).unwrap_or_default()).collect())
+    Ok(pool_ids
+        .iter()
+        .map(|pool_id| result.remove(pool_id).unwrap_or_default())
+        .collect())
 }
 
 fn get_children(conn: &mut PgConnection, pools: &[Pool]) -> QueryResult<Vec<Vec<ChildPool>>> {
@@ -375,7 +384,10 @@ fn get_children(conn: &mut PgConnection, pools: &[Pool]) -> QueryResult<Vec<Vec<
             ancestors: ancestors.get(&row.id).cloned().unwrap_or_default(),
         });
     }
-    Ok(pools.iter().map(|pool| result.remove(&pool.id).unwrap_or_default()).collect())
+    Ok(pools
+        .iter()
+        .map(|pool| result.remove(&pool.id).unwrap_or_default())
+        .collect())
 }
 
 #[derive(QueryableByName)]
@@ -464,7 +476,14 @@ mod test {
 
         let children = get_children(&mut conn, &pools).unwrap();
         assert_eq!(children[0].as_slice().first().map(|child| child.id), Some(5));
-        assert_eq!(children[0].as_slice().first().and_then(|child| child.ancestors.last()).map(|parent| parent.id), Some(4));
+        assert_eq!(
+            children[0]
+                .as_slice()
+                .first()
+                .and_then(|child| child.ancestors.last())
+                .map(|parent| parent.id),
+            Some(4)
+        );
         assert!(children[1].is_empty());
         reset_database();
     }

@@ -94,24 +94,21 @@ pub async fn extract<const N: usize>(
             )));
         }
 
-        match file_info {
-            Some((index, mime_type)) => {
-                files[index] = filesystem::save_uploaded_file(config, field, mime_type, Some(config.max_upload_size))
-                    .await
-                    .map(Some)?;
-            }
-            None => {
-                let mut total_bytes = 0usize;
-                let mut bytes = Vec::new();
-                while let Some(chunk) = field.chunk().await? {
-                    total_bytes += chunk.len();
-                    if total_bytes > MAX_METADATA_SIZE {
-                        return Err(ApiError::MetadataTooLarge(ByteSize(MAX_METADATA_SIZE)));
-                    }
-                    bytes.extend_from_slice(&chunk);
+        if let Some((index, mime_type)) = file_info {
+            files[index] = filesystem::save_uploaded_file(config, field, mime_type, Some(config.max_upload_size))
+                .await
+                .map(Some)?;
+        } else {
+            let mut total_bytes = 0usize;
+            let mut bytes = Vec::new();
+            while let Some(chunk) = field.chunk().await? {
+                total_bytes += chunk.len();
+                if total_bytes > MAX_METADATA_SIZE {
+                    return Err(ApiError::MetadataTooLarge(ByteSize(MAX_METADATA_SIZE)));
                 }
-                metadata = Some(bytes);
+                bytes.extend_from_slice(&chunk);
             }
+            metadata = Some(bytes);
         }
     }
     Ok(Body { files, metadata })

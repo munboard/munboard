@@ -9,20 +9,20 @@ use crate::time::DateTime;
 use crate::update;
 use axum::extract::{Request, State};
 use axum::http::Method;
+use axum::http::StatusCode;
 use axum::http::header::{AUTHORIZATION, RETRY_AFTER};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Json, Response};
-use axum::http::StatusCode;
 use diesel::{
     ExpressionMethods, OptionalExtension, PgConnection, QueryDsl, QueryResult, RunQueryDsl, SelectableHelper,
 };
 use reqwest::Client;
 use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderValue, REFERER};
 use reqwest::redirect;
-use std::sync::Arc;
 use std::collections::HashMap;
-use std::time::Duration;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
+use std::time::Duration;
 use tracing::{error, warn};
 use url::Url;
 
@@ -57,8 +57,7 @@ pub async fn auth(State(state): State<AppState>, mut request: Request, next: Nex
     };
     let client = authenticated
         .as_ref()
-        .map(|authenticated| authenticated.client)
-        .unwrap_or_else(|| AuthClient::new(None, UserRank::Anonymous));
+        .map_or_else(|| AuthClient::new(None, UserRank::Anonymous), |authenticated| authenticated.client);
 
     // If client is not anonymous and the query contains the exact "bump-login"
     // parameter, update the login time (and the token usage time for token auth).
@@ -67,7 +66,10 @@ pub async fn auth(State(state): State<AppState>, mut request: Request, next: Nex
     {
         let mut conn = state.connection_pool.get().await?;
         update::user::last_login_time(conn.as_mut(), user_id)?;
-        if let Some(token_hash) = authenticated.as_ref().and_then(|authenticated| authenticated.token_hash.as_deref()) {
+        if let Some(token_hash) = authenticated
+            .as_ref()
+            .and_then(|authenticated| authenticated.token_hash.as_deref())
+        {
             diesel::update(user_token::table)
                 .filter(user_token::token_hash.eq(token_hash))
                 .set(user_token::last_usage_time.eq(DateTime::now()))
@@ -96,9 +98,10 @@ fn rate_limited_response(retry_after_secs: u64) -> Response {
     )
         .into_response();
     let mut response = response;
-    response
-        .headers_mut()
-        .insert(RETRY_AFTER, HeaderValue::from_str(&retry_after_secs.to_string()).expect("Retry-After must be a valid header"));
+    response.headers_mut().insert(
+        RETRY_AFTER,
+        HeaderValue::from_str(&retry_after_secs.to_string()).expect("Retry-After must be a valid header"),
+    );
     response
 }
 
@@ -117,7 +120,7 @@ pub async fn post_to_webhooks(State(state): State<AppState>, request: Request, n
                     .headers()
                     .get("x-real-ip")
                     .and_then(|v| v.to_str().ok())
-                    .map(|v| v.to_string())
+                    .map(std::string::ToString::to_string)
             })
     } else {
         None
@@ -141,7 +144,9 @@ pub async fn post_to_webhooks(State(state): State<AppState>, request: Request, n
             .into_iter()
             .collect();
 
-        let user_names: HashMap<i64, String> = if !user_ids.is_empty() {
+        let user_names: HashMap<i64, String> = if user_ids.is_empty() {
+            HashMap::new()
+        } else {
             user::table
                 .select((user::id, user::name))
                 .filter(user::id.eq_any(&user_ids))
@@ -149,13 +154,11 @@ pub async fn post_to_webhooks(State(state): State<AppState>, request: Request, n
                 .into_iter()
                 .map(|(id, name)| (id, name.to_string()))
                 .collect()
-        } else {
-            HashMap::new()
         };
 
         for snapshot in new_snapshots {
             let user_name = snapshot.user_id.and_then(|uid| user_names.get(&uid).cloned());
-            post_snapshot(&state, snapshot, user_ip.clone(), user_name);
+            post_snapshot(&state, snapshot, user_ip.as_deref(), user_name.as_deref());
         }
     }
 
@@ -177,7 +180,7 @@ pub fn initialize_snapshot_counter(conn: &mut PgConnection) -> QueryResult<()> {
 static LAST_POSTED_SNAPSHOT: AtomicI64 = AtomicI64::new(i64::MAX);
 
 /// Sends `snapshot` data to webhooks if it hasn't already been posted by another thread.
-fn post_snapshot(state: &AppState, snapshot: Snapshot, user_ip: Option<String>, user_name: Option<String>) {
+fn post_snapshot(state: &AppState, snapshot: Snapshot, user_ip: Option<&str>, user_name: Option<&str>) {
     loop {
         let last_posted_snapshot = LAST_POSTED_SNAPSHOT.load(Ordering::SeqCst);
         if snapshot.id <= last_posted_snapshot {
@@ -194,7 +197,12 @@ fn post_snapshot(state: &AppState, snapshot: Snapshot, user_ip: Option<String>, 
 
     let snapshot = Arc::new(snapshot);
     for url in &state.config.webhooks {
-        tokio::spawn(post_to_webhook(url.clone(), Arc::clone(&snapshot), user_ip.clone(), user_name.clone()));
+        tokio::spawn(post_to_webhook(
+            url.clone(),
+            Arc::clone(&snapshot),
+            user_ip.map(str::to_owned),
+            user_name.map(str::to_owned),
+        ));
     }
 }
 
@@ -327,8 +335,8 @@ mod test {
         let app_state = get_state();
         let (router, _) = api::routes(app_state).split_for_parts();
         let app = NormalizePathLayer::trim_trailing_slash().layer(router);
-        let server = TestServer::new(ServiceExt::<Request>::into_make_service(app))
-            .expect("Test server must be constructible");
+        let server =
+            TestServer::new(ServiceExt::<Request>::into_make_service(app)).expect("Test server must be constructible");
         let auth = header::basic_credentials_for("regular_user", TEST_PASSWORD);
 
         // Mint a token through the API: the create response carries the token
@@ -340,7 +348,8 @@ mod test {
             .await;
         assert_eq!(response.status_code(), 200);
         let body: serde_json::Value = serde_json::from_slice(response.as_bytes())?;
-        let token: Uuid = serde_json::from_value(body["token"].clone()).expect("create response must include the token");
+        let token: Uuid =
+            serde_json::from_value(body["token"].clone()).expect("create response must include the token");
         let id: Uuid = serde_json::from_value(body["id"].clone()).expect("create response must include the token id");
 
         let get_usage_time = |conn: &mut PgConnection| -> QueryResult<DateTime> {
@@ -402,7 +411,7 @@ mod test {
         (username, password)
     }
 
-    /// Deletes a throwaway user authenticated as itself (user_delete_self = regular).
+    /// Deletes a throwaway user authenticated as itself (`user_delete_self` = regular).
     async fn delete_limiter_victim(server: &TestServer, username: &str, auth: &str) -> ApiResult<()> {
         let mut conn = get_connection()?;
         let dt: DateTime = user::table
@@ -424,8 +433,8 @@ mod test {
         let app_state = get_state();
         let (router, _) = api::routes(app_state).split_for_parts();
         let app = NormalizePathLayer::trim_trailing_slash().layer(router);
-        let server = TestServer::new(ServiceExt::<Request>::into_make_service(app))
-            .expect("Test server must be constructible");
+        let server =
+            TestServer::new(ServiceExt::<Request>::into_make_service(app)).expect("Test server must be constructible");
 
         let (username, password) = create_limiter_victim(&server).await;
 
@@ -456,8 +465,8 @@ mod test {
         let app_state = get_state();
         let (router, _) = api::routes(app_state).split_for_parts();
         let app = NormalizePathLayer::trim_trailing_slash().layer(router);
-        let server = TestServer::new(ServiceExt::<Request>::into_make_service(app))
-            .expect("Test server must be constructible");
+        let server =
+            TestServer::new(ServiceExt::<Request>::into_make_service(app)).expect("Test server must be constructible");
 
         let (username, password) = create_limiter_victim(&server).await;
 

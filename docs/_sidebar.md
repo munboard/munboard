@@ -5,4 +5,4 @@
 - [Development Guide](DEV.md)
 - [API](API.md)
 - [License](LICENSE.md)
-- [Munboard Source Code](https://github.com/JonathanMaes/munboard/)
+- [Munboard Source Code](https://github.com/munboard/munboard/)

@@ -3,7 +3,6 @@ use crate::api::error::{ApiError, ApiResult};
 use crate::api::{DeleteBody, MergeBody, PageParams, PagedResponse, RatingBody, ResourceParams, error};
 use crate::app::{AppState, Context};
 use crate::config::{Action, Config};
-use axum::extract::DefaultBodyLimit;
 use crate::content::hash::PostHash;
 use crate::content::signature::SignatureCache;
 use crate::content::thumbnail::{ThumbnailCategory, ThumbnailType};
@@ -15,7 +14,9 @@ use crate::model::enums::{PostFlag, PostFlags, PostSafety, ResourceProperty, Res
 use crate::model::post::{NewPost, NewPostFeature, NewPostSignature, Post, PostFavorite, PostScore, PostSignature};
 use crate::resource::custom_field::CustomFieldValue;
 use crate::resource::post::{Field, Note, PostInfo};
-use crate::schema::{custom_field, post, post_custom_field, post_favorite, post_feature, post_score, post_signature, post_statistics};
+use crate::schema::{
+    custom_field, post, post_custom_field, post_favorite, post_feature, post_score, post_signature, post_statistics,
+};
 use crate::search::post::QueryBuilder;
 use crate::search::{Builder, preferences};
 use crate::snapshot::post::SnapshotData;
@@ -23,6 +24,7 @@ use crate::string::{LargeString, SmallString};
 use crate::time::DateTime;
 use crate::update::tag::FetchMode;
 use crate::{api, db, filesystem, snapshot, update};
+use axum::extract::DefaultBodyLimit;
 use diesel::dsl::{exists, not, sql};
 use diesel::sql_types::Integer;
 use diesel::{
@@ -481,10 +483,8 @@ async fn reverse_search_impl(
         ctx.verify_privilege(Action::UploadUseDownloader)?;
     }
 
-    let similarity_threshold = resolve_similarity_threshold(
-        body.similarity_threshold,
-        ctx.config.post_similarity_threshold,
-    )?;
+    let similarity_threshold =
+        resolve_similarity_threshold(body.similarity_threshold, ctx.config.post_similarity_threshold)?;
     let distance_threshold = 1.0 - similarity_threshold;
 
     let content =
@@ -663,8 +663,8 @@ async fn create_impl(ctx: Ctx, params: ResourceParams<Field>, body: PostCreateBo
                 checksum: content_properties.checksum,
                 checksum_md5: content_properties.md5_checksum,
                 flags,
-                source: body.source.as_deref().map(str::trim).unwrap_or(""),
-                description: body.description.as_deref().map(str::trim).unwrap_or(""),
+                source: body.source.as_deref().map_or("", str::trim),
+                description: body.description.as_deref().map_or("", str::trim),
                 launch_date: body.launch_date,
                 media_created_date: body.media_created_date,
             }
@@ -1403,7 +1403,9 @@ mod test {
     use crate::filesystem::Directory;
     use crate::model::enums::{ResourceType, UserRank};
     use crate::model::post::Post;
-    use crate::schema::{custom_field, post, post_custom_field, post_feature, post_statistics, tag, tag_name, user, user_statistics};
+    use crate::schema::{
+        custom_field, post, post_custom_field, post_feature, post_statistics, tag, tag_name, user, user_statistics,
+    };
     use crate::search::post::Token;
     use crate::string::SmallString;
     use crate::test::*;
@@ -1533,47 +1535,27 @@ mod test {
 
     #[test]
     fn reverse_search_body_deserializes_similarity_threshold() {
-        let with_threshold: super::ReverseSearchBody = serde_json::from_str(
-            r#"{"contentUrl":"https://example.com/image.png","similarityThreshold":0.85}"#,
-        )
-        .unwrap();
+        let with_threshold: super::ReverseSearchBody =
+            serde_json::from_str(r#"{"contentUrl":"https://example.com/image.png","similarityThreshold":0.85}"#)
+                .unwrap();
         assert_eq!(with_threshold.similarity_threshold, Some(0.85));
 
         let without_threshold: super::ReverseSearchBody =
             serde_json::from_str(r#"{"contentUrl":"https://example.com/image.png"}"#).unwrap();
         assert_eq!(without_threshold.similarity_threshold, None);
-
     }
 
     #[test]
     fn reverse_search_similarity_threshold_validation() {
-        assert_eq!(
-            super::resolve_similarity_threshold(None, 0.55).unwrap(),
-            0.55
-        );
-        assert_eq!(
-            super::resolve_similarity_threshold(Some(0.0), 0.55).unwrap(),
-            0.0
-        );
-        assert_eq!(
-            super::resolve_similarity_threshold(Some(0.55), 0.55).unwrap(),
-            0.55
-        );
-        assert_eq!(
-            super::resolve_similarity_threshold(Some(1.0), 0.55).unwrap(),
-            1.0
-        );
+        assert_eq!(super::resolve_similarity_threshold(None, 0.55).unwrap(), 0.55);
+        assert_eq!(super::resolve_similarity_threshold(Some(0.0), 0.55).unwrap(), 0.0);
+        assert_eq!(super::resolve_similarity_threshold(Some(0.55), 0.55).unwrap(), 0.55);
+        assert_eq!(super::resolve_similarity_threshold(Some(1.0), 0.55).unwrap(), 1.0);
 
         for invalid in [-0.01, 1.01, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
             let err = super::resolve_similarity_threshold(Some(invalid), 0.55).unwrap_err();
-            assert!(matches!(
-                err,
-                crate::api::error::ApiError::InvalidSimilarityThreshold
-            ));
-            assert_eq!(
-                err.status_code(),
-                axum::http::StatusCode::UNPROCESSABLE_ENTITY
-            );
+            assert!(matches!(err, crate::api::error::ApiError::InvalidSimilarityThreshold));
+            assert_eq!(err.status_code(), axum::http::StatusCode::UNPROCESSABLE_ENTITY);
         }
     }
 
@@ -1608,8 +1590,8 @@ mod test {
         let state = get_state();
         let (router, _) = crate::api::routes(state).split_for_parts();
         let app = NormalizePathLayer::trim_trailing_slash().layer(router);
-        let server = TestServer::new(ServiceExt::<Request>::into_make_service(app))
-            .expect("Test server must be constructible");
+        let server =
+            TestServer::new(ServiceExt::<Request>::into_make_service(app)).expect("Test server must be constructible");
 
         let boundary = "test_boundary";
         let metadata = r#"{"safety":"safe","contentToken":"anonymous_multipart.png"}"#;

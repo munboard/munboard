@@ -19,8 +19,7 @@ use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-static COLOR_HEX_REGEX: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^#[0-9a-fA-F]{6}$").unwrap());
+static COLOR_HEX_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^#[0-9a-fA-F]{6}$").unwrap());
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -124,10 +123,7 @@ async fn create(
     ctx.verify_privilege(Action::TagCategoryCreate)?;
     api::verify_matches_regex(&ctx.config, &body.name, RegexType::TagCategory)?;
     if !body.color.is_empty() && !COLOR_HEX_REGEX.is_match(&body.color) {
-        return Err(ApiError::ExpressionFailsRegex(
-            SmallString::new(&*body.color),
-            RegexType::TagCategory,
-        ));
+        return Err(ApiError::ExpressionFailsRegex(SmallString::new(&*body.color), RegexType::TagCategory));
     }
 
     let category = connection_pool
@@ -218,10 +214,7 @@ async fn update(
             if let Some(color) = &body.color {
                 ctx.verify_privilege(Action::TagCategoryEditColor)?;
                 if !color.is_empty() && !COLOR_HEX_REGEX.is_match(color) {
-                    return Err(ApiError::ExpressionFailsRegex(
-                        SmallString::new(&**color),
-                        RegexType::TagCategory,
-                    ));
+                    return Err(ApiError::ExpressionFailsRegex(SmallString::new(&**color), RegexType::TagCategory));
                 }
                 new_category.color = color.clone();
             }

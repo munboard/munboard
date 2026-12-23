@@ -51,28 +51,12 @@ pub struct CustomFieldInfo {
 }
 
 impl CustomFieldInfo {
-    pub fn new(
-        conn: &mut PgConnection,
-        custom_field: CustomField,
-        fields: Mask<Field>,
-    ) -> QueryResult<Self> {
-        Self::new_batch(conn, vec![custom_field], fields).map(resource::single)
+    pub fn new(custom_field: CustomField, fields: Mask<Field>) -> Self {
+        resource::single(Self::new_batch(vec![custom_field], fields))
     }
 
-    pub fn new_from_id(
-        conn: &mut PgConnection,
-        custom_field_id: i64,
-        fields: Mask<Field>,
-    ) -> QueryResult<Self> {
-        Self::new_batch_from_ids(conn, &[custom_field_id], fields).map(resource::single)
-    }
-
-    pub fn new_batch(
-        _conn: &mut PgConnection,
-        custom_fields: Vec<CustomField>,
-        fields: Mask<Field>,
-    ) -> QueryResult<Vec<Self>> {
-        let results = custom_fields
+    pub fn new_batch(custom_fields: Vec<CustomField>, fields: Mask<Field>) -> Vec<Self> {
+        custom_fields
             .into_iter()
             .map(|cf| Self {
                 version: fields[Field::Version].then_some(cf.last_edit_time),
@@ -82,20 +66,7 @@ impl CustomFieldInfo {
                 color: fields[Field::Color].then_some(cf.color),
                 creation_time: fields[Field::CreationTime].then_some(cf.creation_time),
             })
-            .collect::<Vec<_>>();
-        Ok(results)
-    }
-
-    pub fn new_batch_from_ids(
-        conn: &mut PgConnection,
-        custom_field_ids: &[i64],
-        fields: Mask<Field>,
-    ) -> QueryResult<Vec<Self>> {
-        let unordered = custom_field::table
-            .filter(custom_field::id.eq_any(custom_field_ids))
-            .load(conn)?;
-        let cf_fields = resource::order_as(unordered, custom_field_ids);
-        Self::new_batch(conn, cf_fields, fields)
+            .collect()
     }
 }
 
@@ -111,7 +82,9 @@ pub fn get_custom_fields_for_posts(
 
     let mut map: HashMap<i64, Vec<CustomFieldValue>> = HashMap::new();
     for (post_id, name, value, color) in values {
-        map.entry(post_id).or_default().push(CustomFieldValue { name, value, color });
+        map.entry(post_id)
+            .or_default()
+            .push(CustomFieldValue { name, value, color });
     }
     Ok(post_ids.iter().map(|id| map.remove(id).unwrap_or_default()).collect())
 }

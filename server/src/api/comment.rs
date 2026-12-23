@@ -576,8 +576,8 @@ mod test {
         let app_state = get_state();
         let (router, _) = api::routes(app_state).split_for_parts();
         let app = NormalizePathLayer::trim_trailing_slash().layer(router);
-        let server = TestServer::new(ServiceExt::<Request>::into_make_service(app))
-            .expect("Test server must be constructible");
+        let server =
+            TestServer::new(ServiceExt::<Request>::into_make_service(app)).expect("Test server must be constructible");
         let auth = header::basic_credentials_for("administrator", TEST_PASSWORD);
 
         let body = json!({"text": "wh test", "postId": 3});
@@ -604,7 +604,7 @@ mod test {
             .select(comment::last_edit_time)
             .first(&mut conn)?;
         let response = server
-            .delete(&format!("/comment/{}", comment_id))
+            .delete(&format!("/comment/{comment_id}"))
             .add_header(AUTHORIZATION, &auth)
             .json(&json!({"version": dt}))
             .await;

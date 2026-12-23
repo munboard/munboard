@@ -1,7 +1,7 @@
 use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce};
-use rand::rngs::OsRng;
 use rand::RngCore;
+use rand::rngs::OsRng;
 use thiserror::Error;
 
 /// Nonce length for AES-256-GCM (96 bits).
@@ -20,12 +20,11 @@ pub enum TokenCryptoError {
 
 /// Parses a 64-character hex string into the 32-byte AES-256-GCM key.
 pub fn parse_key(hex_key: &str) -> Result<[u8; 32], String> {
-    let bytes = hex::decode(hex_key).map_err(|_| {
-        "token_encryption_secret must be a 64-character hexadecimal string".to_string()
-    })?;
-    bytes.try_into().map_err(|_| {
-        "token_encryption_secret must be exactly 32 bytes (64 hexadecimal characters)".to_string()
-    })
+    let bytes = hex::decode(hex_key)
+        .map_err(|_| "token_encryption_secret must be a 64-character hexadecimal string".to_string())?;
+    bytes
+        .try_into()
+        .map_err(|_| "token_encryption_secret must be exactly 32 bytes (64 hexadecimal characters)".to_string())
 }
 
 /// Encrypts `token` with a fresh 12-byte nonce.

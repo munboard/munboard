@@ -4,7 +4,6 @@ use crate::api::{DeleteBody, PageParams, PagedResponse, ResourceParams, error};
 use crate::app::AppState;
 use crate::auth::password;
 use crate::config::{Action, Config, RegexType};
-use axum::extract::DefaultBodyLimit;
 use crate::content::thumbnail::ThumbnailType;
 use crate::content::upload::{PartName, UploadToken};
 use crate::content::{Content, upload};
@@ -21,6 +20,7 @@ use crate::time::DateTime;
 use crate::{api, filesystem, update};
 use argon2::password_hash::SaltString;
 use argon2::password_hash::rand_core::OsRng;
+use axum::extract::DefaultBodyLimit;
 use diesel::dsl::exists;
 use diesel::{ExpressionMethods, Insertable, OptionalExtension, QueryDsl, RunQueryDsl};
 use serde::Deserialize;
@@ -903,8 +903,8 @@ mod test {
         let state = get_state();
         let (router, _) = crate::api::routes(state).split_for_parts();
         let app = NormalizePathLayer::trim_trailing_slash().layer(router);
-        let server = TestServer::new(ServiceExt::<Request>::into_make_service(app))
-            .expect("Test server must be constructible");
+        let server =
+            TestServer::new(ServiceExt::<Request>::into_make_service(app)).expect("Test server must be constructible");
 
         let boundary = "test_boundary";
         let metadata = r#"{"version":"2025-01-17T06:25:08.461692853Z"}"#;
@@ -940,16 +940,12 @@ mod test {
         let app_state = get_state();
         let (router, _) = api::routes(app_state).split_for_parts();
         let app = NormalizePathLayer::trim_trailing_slash().layer(router);
-        let server = TestServer::new(ServiceExt::<Request>::into_make_service(app))
-            .expect("Test server must be constructible");
+        let server =
+            TestServer::new(ServiceExt::<Request>::into_make_service(app)).expect("Test server must be constructible");
         let auth = header::basic_credentials_for("administrator", TEST_PASSWORD);
 
         let body = json!({"name": "wh_user", "password": "test_password", "rank": "regular"});
-        let response = server
-            .post("/users")
-            .add_header(AUTHORIZATION, &auth)
-            .json(&body)
-            .await;
+        let response = server.post("/users").add_header(AUTHORIZATION, &auth).json(&body).await;
         assert_eq!(response.status_code(), 200);
         let name: String = response.json::<Value>()["name"].as_str().unwrap().to_string();
 
@@ -961,17 +957,14 @@ mod test {
         assert_eq!(snapshot.operation, ResourceOperation::Created);
         assert_eq!(snapshot.resource_type, ResourceType::User);
         assert_eq!(snapshot.resource_id, name.clone().into());
-        assert_eq!(
-            snapshot.data,
-            json!({"name": "wh_user", "rank": "regular", "avatar_style": "gravatar"})
-        );
+        assert_eq!(snapshot.data, json!({"name": "wh_user", "rank": "regular", "avatar_style": "gravatar"}));
 
         let dt: DateTime = user::table
             .select(user::last_edit_time)
             .filter(user::name.eq(&name))
             .first(&mut conn)?;
         let response = server
-            .delete(&format!("/user/{}", name))
+            .delete(&format!("/user/{name}"))
             .add_header(AUTHORIZATION, &auth)
             .json(&json!({"version": dt}))
             .await;
@@ -1001,8 +994,8 @@ mod test {
 
         let (router, _) = api::routes(app_state).split_for_parts();
         let app = NormalizePathLayer::trim_trailing_slash().layer(router);
-        let server = TestServer::new(ServiceExt::<Request>::into_make_service(app))
-            .expect("Test server must be constructible");
+        let server =
+            TestServer::new(ServiceExt::<Request>::into_make_service(app)).expect("Test server must be constructible");
 
         // Create a user that will delete its own account
         let body = json!({"name": "doomed_user", "password": "test_password", "rank": "regular"});
@@ -1027,8 +1020,8 @@ mod test {
         assert_eq!(response.status_code(), 200);
 
         // User row is gone
-        let user_exists: bool = diesel::select(diesel::dsl::exists(user::table.filter(user::name.eq("doomed_user"))))
-            .first(&mut conn)?;
+        let user_exists: bool =
+            diesel::select(diesel::dsl::exists(user::table.filter(user::name.eq("doomed_user")))).first(&mut conn)?;
         assert!(!user_exists);
 
         // Custom avatar file was removed with the account

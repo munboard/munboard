@@ -4,8 +4,8 @@ use crate::model::enums::{PostFlags, PostSafety, ResourceOperation, ResourceType
 use crate::model::post::{Post, PostNote};
 use crate::model::snapshot::NewSnapshot;
 use crate::model::tag::TagName;
-use crate::resource::post::Note;
 use crate::resource::custom_field::CustomFieldValue;
+use crate::resource::post::Note;
 use crate::schema::{custom_field, post_custom_field, post_feature, post_note, post_relation, post_tag, tag_name};
 use crate::snapshot;
 use crate::string::{LargeString, SmallString};

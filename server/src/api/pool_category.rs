@@ -11,7 +11,7 @@ use crate::schema::{pool, pool_category};
 use crate::string::SmallString;
 use crate::time::DateTime;
 use crate::{api, snapshot};
-use diesel::{ExpressionMethods, Insertable, OptionalExtension, PgConnection, QueryDsl, RunQueryDsl, SaveChangesDsl};
+use diesel::{ExpressionMethods, Insertable, OptionalExtension, QueryDsl, RunQueryDsl, SaveChangesDsl};
 use regex::Regex;
 use serde::Deserialize;
 use std::sync::LazyLock;
@@ -19,8 +19,7 @@ use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-static COLOR_HEX_REGEX: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^#[0-9a-fA-F]{6}$").unwrap());
+static COLOR_HEX_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^#[0-9a-fA-F]{6}$").unwrap());
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -126,10 +125,7 @@ async fn create(
     ctx.verify_privilege(Action::PoolCategoryCreate)?;
     api::verify_matches_regex(&ctx.config, &body.name, RegexType::PoolCategory)?;
     if !body.color.is_empty() && !COLOR_HEX_REGEX.is_match(&body.color) {
-        return Err(ApiError::ExpressionFailsRegex(
-            SmallString::new(&*body.color),
-            RegexType::PoolCategory,
-        ));
+        return Err(ApiError::ExpressionFailsRegex(SmallString::new(&*body.color), RegexType::PoolCategory));
     }
 
     let category = connection_pool
@@ -213,10 +209,7 @@ async fn update(
             if let Some(color) = &body.color {
                 ctx.verify_privilege(Action::PoolCategoryEditColor)?;
                 if !color.is_empty() && !COLOR_HEX_REGEX.is_match(color) {
-                    return Err(ApiError::ExpressionFailsRegex(
-                        SmallString::new(&**color),
-                        RegexType::PoolCategory,
-                    ));
+                    return Err(ApiError::ExpressionFailsRegex(SmallString::new(&**color), RegexType::PoolCategory));
                 }
                 new_category.color = color.clone();
             }

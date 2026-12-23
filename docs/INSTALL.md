@@ -11,10 +11,10 @@ This guide assumes that you have Docker (version 19.03 or greater) and the Docke
     To get started, clone the repository into a directory named `munboard`:
 
     ```sh
-    git clone https://github.com/JonathanMaes/munboard.git
+    git clone https://github.com/munboard/munboard.git
     ```
 
-    Or download a release from the [Munboard releases page](https://github.com/JonathanMaes/munboard/releases).
+    Or download a release from the [Munboard releases page](https://github.com/munboard/munboard/releases).
 
     Enter the `munboard` directory:
 

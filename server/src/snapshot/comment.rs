@@ -10,12 +10,7 @@ pub fn creation_snapshot(conn: &mut PgConnection, client: Client, comment: &Comm
     unary_snapshot(conn, client, comment, ResourceOperation::Created)
 }
 
-pub fn modification_snapshot(
-    conn: &mut PgConnection,
-    client: Client,
-    old: &Comment,
-    new: &Comment,
-) -> QueryResult<()> {
+pub fn modification_snapshot(conn: &mut PgConnection, client: Client, old: &Comment, new: &Comment) -> QueryResult<()> {
     assert_eq!(old.id, new.id);
 
     let old_data = snapshot_data(old);

@@ -15,15 +15,15 @@ use crate::schema::{post, post_statistics, post_tag, tag, tag_category, tag_name
 use crate::search::preferences;
 use crate::string::{LargeString, SmallString};
 use crate::time::DateTime;
+use axum::Router;
 use axum::extract::{Path, State};
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use axum::Router;
+use diesel::OptionalExtension;
 use diesel::dsl::exists;
 use diesel::prelude::*;
-use diesel::OptionalExtension;
 use html_escape::encode_quoted_attribute;
 use regex::Regex;
 use std::collections::HashMap;
@@ -64,11 +64,7 @@ type PostEmbedRow = (
 /// Maximum number of tag names rendered in a single `{tags}` placeholder slot.
 const MAX_TAGS_PER_SLOT: usize = 10;
 
-async fn post_page(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Path(post_id): Path<i64>,
-) -> Response {
+async fn post_page(State(state): State<AppState>, headers: HeaderMap, Path(post_id): Path<i64>) -> Response {
     let site_name: &str = &state.config.public_info.name;
 
     // Serve a plain page when embeds are disabled so browsers still work.
@@ -88,32 +84,43 @@ async fn post_page(
         }
     };
 
-    let (id, user_id, safety, post_type, mime_type, width, height, file_size, creation_time, launch_date, source): PostEmbedRow =
-        match post::table
-            .find(post_id)
-            .select((
-                post::id,
-                post::user_id,
-                post::safety,
-                post::type_,
-                post::mime_type,
-                post::width,
-                post::height,
-                post::file_size,
-                post::creation_time,
-                post::launch_date,
-                post::source,
-            ))
-            .first(conn.as_mut())
-            .optional()
-        {
-            Ok(Some(row)) => row,
-            Ok(None) => return not_found(),
-            Err(err) => {
-                error!(?err, "Failed to query post");
-                return server_error();
-            }
-        };
+    let (
+        id,
+        user_id,
+        safety,
+        post_type,
+        mime_type,
+        width,
+        height,
+        file_size,
+        creation_time,
+        launch_date,
+        source,
+    ): PostEmbedRow = match post::table
+        .find(post_id)
+        .select((
+            post::id,
+            post::user_id,
+            post::safety,
+            post::type_,
+            post::mime_type,
+            post::width,
+            post::height,
+            post::file_size,
+            post::creation_time,
+            post::launch_date,
+            post::source,
+        ))
+        .first(conn.as_mut())
+        .optional()
+    {
+        Ok(Some(row)) => row,
+        Ok(None) => return not_found(),
+        Err(err) => {
+            error!(?err, "Failed to query post");
+            return server_error();
+        }
+    };
 
     let ctx = state.clone().make_context(AuthClient::new(None, UserRank::Anonymous));
     let hidden = if let Some(hidden_posts) = preferences::hidden_posts(&ctx, post_statistics::post_id) {
@@ -242,7 +249,9 @@ fn full_tags(
     }
 
     match config.embed.image {
-        EmbedImage::None => tags.push("<meta name=\"twitter:card\" content=\"summary\"/>".to_string()),
+        EmbedImage::None => {
+            tags.push("<meta name=\"twitter:card\" content=\"summary\"/>".to_string());
+        }
         EmbedImage::Thumbnail => tags.extend(thumbnail_image_tags(config, site_base, &post_hash)),
         EmbedImage::Logo if !config.embed.logo_url.is_empty() => {
             let logo_url = absolute_url(site_base, &config.embed.logo_url);
@@ -253,7 +262,11 @@ fn full_tags(
         EmbedImage::Logo | EmbedImage::Post => match post_type {
             PostType::Image | PostType::Animation => {
                 let image_url = absolute_url(site_base, &post_hash.content_url(mime_type));
-                let twitter_card = if width >= 280 && height >= 150 { "summary_large_image" } else { "summary" };
+                let twitter_card = if width >= 280 && height >= 150 {
+                    "summary_large_image"
+                } else {
+                    "summary"
+                };
                 tags.push(format!("<meta property=\"og:image\" content=\"{}\"/>", encode_html(&image_url)));
                 tags.push(format!("<meta property=\"og:image:width\" content=\"{width}\"/>"));
                 tags.push(format!("<meta property=\"og:image:height\" content=\"{height}\"/>"));
@@ -519,7 +532,9 @@ fn human_file_size(bytes: i64) -> String {
 
 /// Formats `value` as an ISO `YYYY-MM-DD` date, or an empty string on error.
 fn iso_date(value: &DateTime) -> String {
-    value.format(&time::format_description::well_known::Iso8601::DATE).unwrap_or_default()
+    value
+        .format(&time::format_description::well_known::Iso8601::DATE)
+        .unwrap_or_default()
 }
 
 /// Returns the favicon `<link>` element for the embed page, using the configured logo if set.
@@ -572,7 +587,10 @@ fn base_href(headers: &HeaderMap) -> String {
     let Some(original_uri) = headers.get("x-original-uri").and_then(|value| value.to_str().ok()) else {
         return "/".to_string();
     };
-    let Some(capture) = ORIGINAL_URI_REGEX.captures(original_uri).and_then(|captures| captures.get(1)) else {
+    let Some(capture) = ORIGINAL_URI_REGEX
+        .captures(original_uri)
+        .and_then(|captures| captures.get(1))
+    else {
         return "/".to_string();
     };
     let prefix = capture.as_str();
@@ -647,7 +665,13 @@ mod test {
         let server = server();
         let response = server.get("/embed/post/1").await;
         assert_eq!(response.status_code(), StatusCode::OK);
-        assert!(response.header("content-type").to_str().unwrap().starts_with("text/html"));
+        assert!(
+            response
+                .header("content-type")
+                .to_str()
+                .unwrap()
+                .starts_with("text/html")
+        );
         let body = response.text();
         assert!(body.contains("og:title\" content=\"Post #1 - munboard\""));
         assert!(body.contains("property=\"og:type\" content=\"website\""));
@@ -796,8 +820,14 @@ mod test {
         assert!(body.contains("100 GiB"));
 
         let mut conn = get_connection().unwrap();
-        let creation_time: DateTime = post::table.find(5).select(post::creation_time).first(&mut conn).unwrap();
-        let creation_date = creation_time.format(&time::format_description::well_known::Iso8601::DATE).unwrap();
+        let creation_time: DateTime = post::table
+            .find(5)
+            .select(post::creation_time)
+            .first(&mut conn)
+            .unwrap();
+        let creation_date = creation_time
+            .format(&time::format_description::well_known::Iso8601::DATE)
+            .unwrap();
         assert!(body.contains(&creation_date));
     }
 }

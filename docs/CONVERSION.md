@@ -6,7 +6,7 @@ This guide assumes you have cloned the Munboard repository but have not yet run 
 
 The guide doesn't cover migrating the `config.yaml`, but the structure of the Munboard equivalent, `config.toml`, is almost identical. Just copy over the settings from the config.yaml manually if you want them.
 
-If you encounter any issues during the conversion process, please [open an issue in the Munboard repository](https://github.com/JonathanMaes/munboard/issues).
+If you encounter any issues during the conversion process, please [open an issue in the Munboard repository](https://github.com/munboard/munboard/issues).
 
 ## Known Limitations
 

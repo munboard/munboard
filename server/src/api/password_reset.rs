@@ -94,7 +94,7 @@ async fn request_reset(State(state): State<AppState>, Path(identifier): Path<Sma
 ///
 /// A still-valid pending token is never overwritten and no duplicate email is
 /// sent. The no-overwrite guard and the token insert share one transaction, so
-/// two rapid requests cannot both win: PostgreSQL rechecks the WHERE clause of
+/// two rapid requests cannot both win: `PostgreSQL` rechecks the WHERE clause of
 /// a waiting UPDATE against the committed row, only the first insert matches,
 /// and the second skips the email. SMTP failures clear this request's token
 /// reservation and are logged without surfacing in the response.
@@ -109,9 +109,8 @@ async fn send_reset_email(state: AppState, identifier: SmallString) -> ApiResult
         .first::<(i64, SmallString, Option<SmallString>, Option<String>, Option<DateTime>)>(conn.as_mut())
         .optional()?;
 
-    let (user_id, username, user_email) = match user_info {
-        Some((user_id, username, Some(email), _, _)) => (user_id, username, email),
-        _ => return Ok(()),
+    let Some((user_id, username, Some(user_email), _, _)) = user_info else {
+        return Ok(());
     };
 
     let user_mailbox = match Address::from_str(&user_email) {
@@ -148,7 +147,7 @@ async fn send_reset_email(state: AppState, identifier: SmallString) -> ApiResult
 
     // Build the message before reserving the token. A malformed message must
     // not leave a token that prevents a later request from trying again.
-    let email = match Message::builder()
+    let Ok(email) = Message::builder()
         .from(smtp_info.from.clone())
         .to(user_mailbox.clone())
         .subject(format!("Password reset for {site_name}"))
@@ -162,9 +161,9 @@ async fn send_reset_email(state: AppState, identifier: SmallString) -> ApiResult
                     <p>Otherwise, please ignore this email.</p>
                 </body>
             </html>"
-        )) {
-        Ok(email) => email,
-        Err(_) => return Ok(()),
+        ))
+    else {
+        return Ok(());
     };
 
     let inserted = state
@@ -228,12 +227,18 @@ async fn send_reset_email(state: AppState, identifier: SmallString) -> ApiResult
             .transaction({
                 let stored_token_hash = stored_token_hash.clone();
                 move |conn| {
-                    diesel::update(user::table.filter(
-                        user::id.eq(user_id)
-                            .and(user::password_reset_token.eq(&stored_token_hash))
-                            .and(user::password_reset_expires.eq(expires)),
+                    diesel::update(
+                        user::table.filter(
+                            user::id
+                                .eq(user_id)
+                                .and(user::password_reset_token.eq(&stored_token_hash))
+                                .and(user::password_reset_expires.eq(expires)),
+                        ),
+                    )
+                    .set((
+                        user::password_reset_token.eq(None::<String>),
+                        user::password_reset_expires.eq(None::<DateTime>),
                     ))
-                    .set((user::password_reset_token.eq(None::<String>), user::password_reset_expires.eq(None::<DateTime>)))
                     .execute(conn)
                 }
             })
@@ -390,8 +395,8 @@ mod test {
         let app_state = get_state();
         let (router, _) = routes(app_state).split_for_parts();
         let app = NormalizePathLayer::trim_trailing_slash().layer(router);
-        let server = TestServer::new(ServiceExt::<Request>::into_make_service(app))
-            .expect("Test server must be constructible");
+        let server =
+            TestServer::new(ServiceExt::<Request>::into_make_service(app)).expect("Test server must be constructible");
         let auth = header::basic_credentials_for("administrator", TEST_PASSWORD);
 
         // Create a throwaway user to reset the password for
@@ -411,9 +416,8 @@ mod test {
         diesel::update(user::table.find(user_id))
             .set((
                 user::password_reset_token.eq(Some(header::hash_token_hex(b"reset_token"))),
-                user::password_reset_expires.eq(Some(DateTime::from(
-                    time::OffsetDateTime::now_utc() + time::Duration::hours(1),
-                ))),
+                user::password_reset_expires
+                    .eq(Some(DateTime::from(time::OffsetDateTime::now_utc() + time::Duration::hours(1)))),
             ))
             .execute(&mut conn)?;
         let api_token = Uuid::new_v4();
@@ -470,19 +474,14 @@ mod test {
         });
         let (router, _) = routes(app_state).split_for_parts();
         let app = NormalizePathLayer::trim_trailing_slash().layer(router);
-        let server = TestServer::new(ServiceExt::<Request>::into_make_service(app))
-            .expect("Test server must be constructible");
+        let server =
+            TestServer::new(ServiceExt::<Request>::into_make_service(app)).expect("Test server must be constructible");
 
         let mut conn = get_connection()?;
         let active_token = Some("active-reset-token".to_string());
-        let active_expires = Some(DateTime::from(
-            time::OffsetDateTime::now_utc() + time::Duration::hours(1),
-        ));
+        let active_expires = Some(DateTime::from(time::OffsetDateTime::now_utc() + time::Duration::hours(1)));
         diesel::update(user::table.filter(user::name.eq("regular_user")))
-            .set((
-                user::password_reset_token.eq(active_token),
-                user::password_reset_expires.eq(active_expires),
-            ))
+            .set((user::password_reset_token.eq(active_token), user::password_reset_expires.eq(active_expires)))
             .execute(&mut conn)?;
 
         let response = server.get("/password-reset/regular_user").await;
@@ -519,8 +518,8 @@ mod test {
         });
         let (router, _) = routes(app_state).split_for_parts();
         let app = NormalizePathLayer::trim_trailing_slash().layer(router);
-        let server = TestServer::new(ServiceExt::<Request>::into_make_service(app))
-            .expect("Test server must be constructible");
+        let server =
+            TestServer::new(ServiceExt::<Request>::into_make_service(app)).expect("Test server must be constructible");
 
         let mut conn = get_connection()?;
         let expired = Some(DateTime::from(time::OffsetDateTime::now_utc() - time::Duration::hours(1)));
@@ -578,9 +577,7 @@ mod test {
         // A still-valid token must not be replaced by a later request, which
         // also prevents sending a second reset email for the same token.
         let valid_token = "valid-reset-token".to_string();
-        let valid_expires = Some(DateTime::from(
-            time::OffsetDateTime::now_utc() + time::Duration::hours(1),
-        ));
+        let valid_expires = Some(DateTime::from(time::OffsetDateTime::now_utc() + time::Duration::hours(1)));
         diesel::update(user::table.filter(user::email.eq("email@domain.com")))
             .set((
                 user::password_reset_token.eq(Some(valid_token.clone())),

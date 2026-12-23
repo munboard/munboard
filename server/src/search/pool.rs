@@ -69,7 +69,9 @@ impl<'a> Builder<'a> for QueryBuilder<'a> {
                 Token::LastEditTime => apply_time_filter!(query, pool::last_edit_time, filter),
                 Token::Name => apply_name_filter(conn, query, filter, &mut self.cache_state),
                 Token::Category => Ok(apply_str_filter!(query, pool_category::name, filter)),
-                Token::PostCount => apply_filter!(query, pool_statistics::post_count, filter, i64),
+                Token::PostCount => {
+                    apply_filter!(query, pool_statistics::post_count, filter, i64)
+                }
             })?;
         Ok(apply_cache_filters!(query, pool::id, self.cache_state))
     }

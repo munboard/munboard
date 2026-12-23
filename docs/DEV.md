@@ -46,6 +46,8 @@ Note that by default, these commands operate on the `debug` profile, which adds 
 
 The server-side code has a number of unit tests, most of which require a connection to the database. Make sure the PostgreSQL server is up and ready to make connections before running tests.
 
+**Warning:** Tests drop and recreate the `__test` database on the configured PostgreSQL server. Use a disposable/local server; never point tests at production data.
+
 To run all server unit tests, run
 
 ```sh
@@ -77,6 +79,16 @@ cargo clippy --all-targets
 ```
 
 If a warning is particularly oppressive or unhelpful, it can be disabled locally with `#[allow(clippy::warning_name)]` above the offending line or globally with `#![allow(clippy::warning_name)]`.
+
+## Checks before committing and merging
+
+The repository's pre-commit hook checks Rust formatting in a Docker container using the same Rust version as the server build and CI. It does not require Rust or Cargo installed on the host. Docker must be running and accessible to your user; the formatter image is cached after its first build. Enable the hook once per clone with
+
+```sh
+git config core.hooksPath .githooks
+```
+
+Clippy and the full test suite run in GitHub Actions for pull requests targeting `master`; use pull requests and require the `clippy`, `rustfmt`, and `unit-tests` checks in the `master` branch protection rules to prevent merging failures. Direct pushes to `master` only discover failures after the push.
 
 ## Adding a Migration
 

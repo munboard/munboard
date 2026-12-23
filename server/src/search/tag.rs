@@ -79,9 +79,15 @@ impl<'a> Builder<'a> for QueryBuilder<'a> {
                 Token::Name => apply_name_filter(conn, query, filter, &mut self.cache_state),
                 Token::Category => Ok(apply_str_filter!(query, tag_category::name, filter)),
                 Token::Description => Ok(apply_str_filter!(query, tag::description, filter)),
-                Token::UsageCount => apply_filter!(query, tag_statistics::usage_count, filter, i64),
-                Token::ImplicationCount => apply_filter!(query, tag_statistics::implication_count, filter, i64),
-                Token::SuggestionCount => apply_filter!(query, tag_statistics::suggestion_count, filter, i64),
+                Token::UsageCount => {
+                    apply_filter!(query, tag_statistics::usage_count, filter, i64)
+                }
+                Token::ImplicationCount => {
+                    apply_filter!(query, tag_statistics::implication_count, filter, i64)
+                }
+                Token::SuggestionCount => {
+                    apply_filter!(query, tag_statistics::suggestion_count, filter, i64)
+                }
                 Token::Implies => apply_implies_filter(conn, query, filter, &mut self.cache_state),
                 Token::Suggests => apply_suggests_filter(conn, query, filter, &mut self.cache_state),
             })?;
@@ -110,7 +116,9 @@ impl<'a> Builder<'a> for QueryBuilder<'a> {
             Token::ImplicationCount | Token::Implies => {
                 apply_sort!(query, tag_statistics::implication_count, sort)
             }
-            Token::SuggestionCount | Token::Suggests => apply_sort!(query, tag_statistics::suggestion_count, sort),
+            Token::SuggestionCount | Token::Suggests => {
+                apply_sort!(query, tag_statistics::suggestion_count, sort)
+            }
         });
         match self.search.extra_args {
             Some(args) => query.offset(args.offset).limit(args.limit),

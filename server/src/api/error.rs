@@ -19,6 +19,7 @@ pub type ApiResult<T> = Result<T, ApiError>;
 pub struct ByteSize(pub usize);
 
 impl std::fmt::Display for ByteSize {
+    #[allow(clippy::cast_precision_loss)]
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         const UNITS: [&str; 6] = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
         let mut value = self.0 as f64;
@@ -30,7 +31,7 @@ impl std::fmt::Display for ByteSize {
         if unit == 0 {
             write!(f, "{} B", self.0)
         } else if value.fract() == 0.0 {
-            write!(f, "{} {}", value as u64, UNITS[unit])
+            write!(f, "{value:.0} {}", UNITS[unit])
         } else {
             write!(f, "{value:.2} {}", UNITS[unit])
         }
@@ -153,10 +154,9 @@ impl ApiError {
             | Self::MissingMetadata
             | Self::QueryTooLong(_) => StatusCode::BAD_REQUEST,
             Self::NotLoggedIn | Self::Password(_) | Self::UnauthorizedPasswordReset => StatusCode::UNAUTHORIZED,
-            Self::ResetAlreadyRequested => StatusCode::CONFLICT,
+            Self::ResetAlreadyRequested | Self::AlreadyExists(_) | Self::ResourceModified => StatusCode::CONFLICT,
             Self::Hidden(_) | Self::InsufficientPrivileges => StatusCode::FORBIDDEN,
             Self::NotFound(_) => StatusCode::NOT_FOUND,
-            Self::AlreadyExists(_) | Self::ResourceModified => StatusCode::CONFLICT,
             Self::UnsupportedExtension(_) => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::BlockedUrl
             | Self::CyclicDependency(_)

@@ -74,6 +74,9 @@ RUN readelf -d ffmpeg | grep -q "NEEDED" \
 FROM lukemathwalker/cargo-chef:${CHEF_VERSION}-rust-${RUST_VERSION}-alpine${ALPINE_VERSION} AS chef
 WORKDIR /opt/app
 
+FROM chef AS rustfmt
+RUN rustup component add rustfmt
+
 # Create recipe of crate dependencies
 FROM chef AS planner
 COPY . .
@@ -143,9 +146,9 @@ ARG BUILD_DATE
 ARG SOURCE_COMMIT
 LABEL maintainer="" \
   org.opencontainers.image.title="${DOCKER_REPO}" \
-  org.opencontainers.image.url="https://github.com/JonathanMaes/munboard" \
-  org.opencontainers.image.documentation="https://github.com/JonathanMaes/munboard/blob/${SOURCE_COMMIT}/docs/INSTALL.md" \
+  org.opencontainers.image.url="https://github.com/munboard/munboard" \
+  org.opencontainers.image.documentation="https://github.com/munboard/munboard/blob/${SOURCE_COMMIT}/docs/INSTALL.md" \
   org.opencontainers.image.created="${BUILD_DATE}" \
-  org.opencontainers.image.source="https://github.com/JonathanMaes/munboard" \
+  org.opencontainers.image.source="https://github.com/munboard/munboard" \
   org.opencontainers.image.revision="${SOURCE_COMMIT}" \
   org.opencontainers.image.licenses="GPL-3.0"

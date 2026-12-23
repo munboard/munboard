@@ -45,8 +45,12 @@ impl<'a> Builder<'a> for QueryBuilder<'a> {
             .iter()
             .try_fold(base_query, |query, filter| match filter.kind {
                 Token::User => Ok(apply_str_filter!(query, user::name, filter)),
-                Token::Operation => apply_filter!(query, snapshot::operation, filter, ResourceOperation),
-                Token::ResourceType => apply_filter!(query, snapshot::resource_type, filter, ResourceType),
+                Token::Operation => {
+                    apply_filter!(query, snapshot::operation, filter, ResourceOperation)
+                }
+                Token::ResourceType => {
+                    apply_filter!(query, snapshot::resource_type, filter, ResourceType)
+                }
                 Token::ResourceId => Ok(apply_str_filter!(query, snapshot::resource_id, filter)),
                 Token::Time => apply_time_filter!(query, snapshot::creation_time, filter),
             })

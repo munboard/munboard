@@ -94,9 +94,13 @@ pub fn set_parent(conn: &mut PgConnection, child_id: i64, parent_id: Option<i64>
             .first::<Option<i64>>(conn)?
             .unwrap_or(0);
         error::map_pool_tree_violation(
-            PoolSubpool { parent_id, child_id, order }
-                .insert_into(pool_subpool::table)
-                .execute(conn),
+            PoolSubpool {
+                parent_id,
+                child_id,
+                order,
+            }
+            .insert_into(pool_subpool::table)
+            .execute(conn),
         )?;
     }
     Ok(())
@@ -105,7 +109,9 @@ pub fn set_parent(conn: &mut PgConnection, child_id: i64, parent_id: Option<i64>
 /// Replaces the ordered children of a pool.
 pub fn set_children(conn: &mut PgConnection, parent_id: i64, child_ids: &[i64]) -> ApiResult<()> {
     lock_tree(conn)?;
-    if child_ids.iter().any(|&child_id| child_id == parent_id) || child_ids.len() != child_ids.iter().collect::<std::collections::HashSet<_>>().len() {
+    if child_ids.contains(&parent_id)
+        || child_ids.len() != child_ids.iter().collect::<std::collections::HashSet<_>>().len()
+    {
         return Err(ApiError::CyclicDependency(ResourceType::Pool));
     }
     let existing: i64 = pool::table.filter(pool::id.eq_any(child_ids)).count().first(conn)?;
@@ -115,11 +121,15 @@ pub fn set_children(conn: &mut PgConnection, parent_id: i64, child_ids: &[i64]) 
     diesel::delete(pool_subpool::table.filter(pool_subpool::parent_id.eq(parent_id))).execute(conn)?;
     for (order, &child_id) in child_ids.iter().enumerate() {
         diesel::delete(pool_subpool::table.filter(pool_subpool::child_id.eq(child_id))).execute(conn)?;
-        error::map_pool_tree_violation(PoolSubpool {
-            parent_id,
-            child_id,
-            order: i64::try_from(order).unwrap_or(i64::MAX),
-        }.insert_into(pool_subpool::table).execute(conn))?;
+        error::map_pool_tree_violation(
+            PoolSubpool {
+                parent_id,
+                child_id,
+                order: i64::try_from(order).unwrap_or(i64::MAX),
+            }
+            .insert_into(pool_subpool::table)
+            .execute(conn),
+        )?;
     }
     Ok(())
 }
@@ -127,8 +137,11 @@ pub fn set_children(conn: &mut PgConnection, parent_id: i64, child_ids: &[i64]) 
 /// Returns true when a pool has a parent or a child edge.
 pub fn has_relationships(conn: &mut PgConnection, pool_id: i64) -> QueryResult<bool> {
     diesel::select(exists(
-        pool_subpool::table
-            .filter(pool_subpool::parent_id.eq(pool_id).or(pool_subpool::child_id.eq(pool_id))),
+        pool_subpool::table.filter(
+            pool_subpool::parent_id
+                .eq(pool_id)
+                .or(pool_subpool::child_id.eq(pool_id)),
+        ),
     ))
     .first(conn)
 }
@@ -189,8 +202,8 @@ fn add_names(conn: &mut PgConnection, pool_id: i64, current_name_count: i32, nam
 #[cfg(test)]
 mod test {
     use super::*;
-    use crate::test::{get_connection, reset_database};
     use crate::schema::post;
+    use crate::test::{get_connection, reset_database};
     use diesel::OptionalExtension;
     use serial_test::serial;
 
@@ -209,20 +222,19 @@ mod test {
         assert_eq!(parent, Some(4));
 
         // The database trigger sees 4 -> 5 and rejects 5 -> 4.
-        assert!(matches!(
-            set_parent(&mut conn, 4, Some(5)),
-            Err(ApiError::CyclicDependency(ResourceType::Pool))
-        ));
+        assert!(matches!(set_parent(&mut conn, 4, Some(5)), Err(ApiError::CyclicDependency(ResourceType::Pool))));
 
         // The unique child key rejects a second direct parent even outside the API.
-        assert!(PoolSubpool {
-            parent_id: 2,
-            child_id: 5,
-            order: 0,
-        }
-        .insert_into(pool_subpool::table)
-        .execute(&mut conn)
-        .is_err());
+        assert!(
+            PoolSubpool {
+                parent_id: 2,
+                child_id: 5,
+                order: 0,
+            }
+            .insert_into(pool_subpool::table)
+            .execute(&mut conn)
+            .is_err()
+        );
         reset_database();
     }
 

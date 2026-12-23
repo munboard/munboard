@@ -1,7 +1,7 @@
 window.$docsify = {
     catchPluginErrors: true,
     name: 'Munboard Documentation',
-    repo: 'https://github.com/JonathanMaes/munboard/',
+    repo: 'https://github.com/munboard/munboard/',
     // causes routing issues
     // routerMode: 'history',
     auto2top: true,
@@ -10,7 +10,7 @@ window.$docsify = {
     formatUpdated: '{YYYY}-{MM}-{DD} {HH}:{mm}',
     alias: {
         '/.*/_sidebar.md': '/_sidebar.md',
-        '.*?/LICENSE': 'https://raw.githubusercontent.com/JonathanMaes/munboard/master/LICENSE.md',
+        '.*?/LICENSE': 'https://raw.githubusercontent.com/munboard/munboard/master/LICENSE.md',
     },
     nameLink: '#/',
     toc: {

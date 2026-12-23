@@ -19,7 +19,10 @@ use diesel::dsl::{Eq, InnerJoin, InnerJoinOn, IntoBoxed, LeftJoin, Select, count
 use diesel::expression::{SqlLiteral, UncheckedBind};
 use diesel::pg::Pg;
 use diesel::sql_types::{Float, SmallInt};
-use diesel::{ExpressionMethods, JoinOnDsl, PgConnection, QueryDsl, QueryResult, QueryableByName, RunQueryDsl, TextExpressionMethods};
+use diesel::{
+    ExpressionMethods, JoinOnDsl, PgConnection, QueryDsl, QueryResult, QueryableByName, RunQueryDsl,
+    TextExpressionMethods,
+};
 use std::str::FromStr;
 use strum::{Display, EnumIter, EnumString, EnumTable, IntoStaticStr};
 
@@ -62,15 +65,9 @@ pub enum Token {
         serialize = "last-edit-time"
     )]
     LastEditTime,
-    #[strum(
-        serialize = "launch-date",
-        serialize = "launch-time"
-    )]
+    #[strum(serialize = "launch-date", serialize = "launch-time")]
     LaunchDate,
-    #[strum(
-        serialize = "media-date",
-        serialize = "media-time"
-    )]
+    #[strum(serialize = "media-date", serialize = "media-time")]
     MediaCreatedDate,
     Tag,
     TagCategory,
@@ -156,7 +153,9 @@ impl<'a> Builder<'a> for QueryBuilder<'a> {
                 Token::CreationTime => apply_time_filter!(query, post::creation_time, filter),
                 Token::LastEditTime => apply_time_filter!(query, post::last_edit_time, filter),
                 Token::LaunchDate => apply_time_filter!(query, inherited_launch_date(), filter),
-                Token::MediaCreatedDate => apply_time_filter!(query, post::media_created_date, filter),
+                Token::MediaCreatedDate => {
+                    apply_time_filter!(query, post::media_created_date, filter)
+                }
                 Token::Tag => apply_tag_filter(conn, query, nonmatching, filter, state),
                 Token::TagCategory => apply_tag_category_filter(conn, query, filter, state),
                 Token::Pool => apply_pool_filter(conn, query, filter, state),
@@ -168,11 +167,19 @@ impl<'a> Builder<'a> for QueryBuilder<'a> {
                 Token::NoteText => apply_note_text_filter(conn, query, filter, state),
                 Token::TagCount => apply_filter!(query, post_statistics::tag_count, filter, i64),
                 Token::PoolCount => apply_filter!(query, post_statistics::pool_count, filter, i64),
-                Token::CommentCount => apply_filter!(query, post_statistics::comment_count, filter, i64),
-                Token::RelationCount => apply_filter!(query, post_statistics::relation_count, filter, i64),
+                Token::CommentCount => {
+                    apply_filter!(query, post_statistics::comment_count, filter, i64)
+                }
+                Token::RelationCount => {
+                    apply_filter!(query, post_statistics::relation_count, filter, i64)
+                }
                 Token::NoteCount => apply_filter!(query, post_statistics::note_count, filter, i64),
-                Token::FavCount => apply_filter!(query, post_statistics::favorite_count, filter, i64),
-                Token::FeatureCount => apply_filter!(query, post_statistics::feature_count, filter, i64),
+                Token::FavCount => {
+                    apply_filter!(query, post_statistics::favorite_count, filter, i64)
+                }
+                Token::FeatureCount => {
+                    apply_filter!(query, post_statistics::feature_count, filter, i64)
+                }
                 Token::Score => apply_filter!(query, post_statistics::score, filter, i64),
                 Token::CommentTime => apply_comment_time_filter(conn, query, filter, state),
                 Token::FavTime => apply_favorite_time_filter(conn, query, filter, state),
@@ -217,10 +224,16 @@ impl<'a> Builder<'a> for QueryBuilder<'a> {
             Token::LaunchDate => apply_sort!(query, inherited_launch_date(), sort),
             Token::MediaCreatedDate => apply_sort!(query, post::media_created_date, sort),
             Token::Tag | Token::TagCount => apply_sort!(query, post_statistics::tag_count, sort),
-            Token::Pool | Token::PoolTree | Token::PoolCount => apply_sort!(query, post_statistics::pool_count, sort),
+            Token::Pool | Token::PoolTree | Token::PoolCount => {
+                apply_sort!(query, post_statistics::pool_count, sort)
+            }
             Token::Uploader => apply_sort!(query, user::name, sort),
-            Token::Fav | Token::FavCount => apply_sort!(query, post_statistics::favorite_count, sort),
-            Token::Comment | Token::CommentCount => apply_sort!(query, post_statistics::comment_count, sort),
+            Token::Fav | Token::FavCount => {
+                apply_sort!(query, post_statistics::favorite_count, sort)
+            }
+            Token::Comment | Token::CommentCount => {
+                apply_sort!(query, post_statistics::comment_count, sort)
+            }
             Token::RelationCount => apply_sort!(query, post_statistics::relation_count, sort),
             Token::NoteCount => apply_sort!(query, post_statistics::note_count, sort),
             Token::FeatureCount => apply_sort!(query, post_statistics::feature_count, sort),
@@ -228,7 +241,12 @@ impl<'a> Builder<'a> for QueryBuilder<'a> {
             Token::CommentTime => apply_sort!(query, post_statistics::last_comment_time, sort),
             Token::FavTime => apply_sort!(query, post_statistics::last_favorite_time, sort),
             Token::FeatureTime => apply_sort!(query, post_statistics::last_feature_time, sort),
-            Token::ContentChecksum | Token::NoteText | Token::PoolCategory | Token::Special | Token::TagCategory | Token::CustomField => {
+            Token::ContentChecksum
+            | Token::NoteText
+            | Token::PoolCategory
+            | Token::Special
+            | Token::TagCategory
+            | Token::CustomField => {
                 unreachable!()
             }
         });
@@ -254,8 +272,12 @@ impl<'a> QueryBuilder<'a> {
         for sort in &search.sorts {
             if matches!(
                 sort.kind,
-                Token::ContentChecksum | Token::NoteText | Token::PoolCategory | Token::Special | Token::TagCategory
-                | Token::CustomField
+                Token::ContentChecksum
+                    | Token::NoteText
+                    | Token::PoolCategory
+                    | Token::Special
+                    | Token::TagCategory
+                    | Token::CustomField
             ) {
                 return Err(ApiError::InvalidSort);
             }
@@ -419,7 +441,13 @@ fn apply_pool_filter_for_ids(
     if let Some(ids) = ids {
         let pool_posts = pool_post::table.select(pool_post::post_id).into_boxed();
         let pool_posts = apply_distinct_if_multivalued!(pool_posts, filter);
-        update_filter_cache!(conn, pool_posts.filter(pool_post::pool_id.eq_any(ids)), pool_post::post_id, filter, state)?;
+        update_filter_cache!(
+            conn,
+            pool_posts.filter(pool_post::pool_id.eq_any(ids)),
+            pool_post::post_id,
+            filter,
+            state
+        )?;
         return Ok(query);
     }
     if parse::condition::<i64>(filter.condition).is_ok() {
@@ -630,7 +658,9 @@ fn apply_custom_field_filter(
 
 fn inherited_launch_date() -> diesel::expression::SqlLiteral<diesel::sql_types::Nullable<diesel::sql_types::Timestamptz>>
 {
-    diesel::dsl::sql("COALESCE((SELECT pool.launch_date FROM pool_post INNER JOIN pool ON pool.id = pool_post.pool_id WHERE pool_post.post_id = post.id AND pool.launch_date IS NOT NULL LIMIT 1), post.launch_date)")
+    diesel::dsl::sql(
+        "COALESCE((SELECT pool.launch_date FROM pool_post INNER JOIN pool ON pool.id = pool_post.pool_id WHERE pool_post.post_id = post.id AND pool.launch_date IS NOT NULL LIMIT 1), post.launch_date)",
+    )
 }
 
 #[cfg(test)]

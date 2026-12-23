@@ -11,8 +11,8 @@ use axum::http::StatusCode;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::num::NonZeroI64;
 use std::ops::Deref;
-use std::sync::LazyLock;
 use std::str::FromStr;
+use std::sync::LazyLock;
 use std::time::Duration;
 use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
@@ -164,9 +164,7 @@ where
     let value = i64::deserialize(deserializer)?;
     NonZeroI64::new(value)
         .filter(|&value| value.get() > 0)
-        .ok_or_else(|| {
-            serde::de::Error::invalid_value(serde::de::Unexpected::Signed(value), &"a nonzero i64")
-        })
+        .ok_or_else(|| serde::de::Error::invalid_value(serde::de::Unexpected::Signed(value), &"a nonzero i64"))
 }
 
 /// Upper bound on the `offset` pagination parameter. A request cannot force a
@@ -181,10 +179,7 @@ where
 {
     let value = i64::deserialize(deserializer)?;
     if value < 0 {
-        return Err(serde::de::Error::invalid_value(
-            serde::de::Unexpected::Signed(value),
-            &"a non-negative i64",
-        ));
+        return Err(serde::de::Error::invalid_value(serde::de::Unexpected::Signed(value), &"a non-negative i64"));
     }
     Ok(Some(value.min(MAX_OFFSET)))
 }

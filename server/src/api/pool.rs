@@ -203,7 +203,7 @@ async fn create(
                     .ok_or(ApiError::NotFound(ResourceType::PoolCategory))?;
                 let pool: Pool = NewPool {
                     category_id,
-                    description: body.description.as_deref().map(str::trim).unwrap_or(""),
+                    description: body.description.as_deref().map_or("", str::trim),
                     launch_date: body.launch_date,
                 }
                 .insert_into(pool::table)
@@ -501,13 +501,15 @@ mod test {
     use crate::search::pool::Token;
     use crate::test::*;
     use crate::time::DateTime;
-    use diesel::dsl::exists;
     use axum::ServiceExt;
     use axum::extract::Request;
-    use axum::http::header::AUTHORIZATION;
     use axum::http::StatusCode;
+    use axum::http::header::AUTHORIZATION;
     use axum_test::TestServer;
-    use diesel::{ExpressionMethods, OptionalExtension, PgConnection, QueryDsl, QueryResult, RunQueryDsl, SelectableHelper};
+    use diesel::dsl::exists;
+    use diesel::{
+        ExpressionMethods, OptionalExtension, PgConnection, QueryDsl, QueryResult, RunQueryDsl, SelectableHelper,
+    };
     use serde_json::{Value, json};
     use serial_test::{parallel, serial};
     use strum::IntoEnumIterator;
@@ -677,7 +679,10 @@ mod test {
             (Some(None), None),
             (Some(Some(2)), Some(2)),
         ] {
-            let version: DateTime = pool::table.find(CHILD_ID).select(pool::last_edit_time).first(&mut conn)?;
+            let version: DateTime = pool::table
+                .find(CHILD_ID)
+                .select(pool::last_edit_time)
+                .first(&mut conn)?;
             let mut body = json!({ "version": version });
             if let Some(parent) = parent_field {
                 body["parent"] = json!(parent);

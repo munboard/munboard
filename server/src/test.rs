@@ -9,7 +9,6 @@ use crate::db::Connection;
 use crate::filesystem::Directory;
 use crate::model::comment::{NewComment, NewCommentScore};
 use crate::model::custom_field::NewCustomField;
-use crate::model::post_custom_field::PostCustomField;
 use crate::model::enums::{
     AvatarStyle, MimeType, PostFlag, PostFlags, PostSafety, PostType, ResourceType, Score, UserRank,
 };
@@ -18,6 +17,7 @@ use crate::model::pool_category::NewPoolCategory;
 use crate::model::post::{
     NewPost, NewPostFeature, NewPostNote, NewPostSignature, PostFavorite, PostRelation, PostScore, PostTag,
 };
+use crate::model::post_custom_field::PostCustomField;
 use crate::model::tag::{NewTag, NewTagName, TagImplication, TagSuggestion};
 use crate::model::tag_category::NewTagCategory;
 use crate::model::user::NewUser;
@@ -150,8 +150,12 @@ pub async fn verify_response_with_credentials(
         let path = entry?.path();
         let file_contents = std::fs::read_to_string(&path)?;
         match path.file_name().and_then(OsStr::to_str) {
-            Some("response.json") => expected_response = Some(serde_json::from_str(&file_contents)?),
-            Some("snapshot.json") => expected_snapshot = Some(serde_json::from_str(&file_contents)?),
+            Some("response.json") => {
+                expected_response = Some(serde_json::from_str(&file_contents)?);
+            }
+            Some("snapshot.json") => {
+                expected_snapshot = Some(serde_json::from_str(&file_contents)?);
+            }
             Some("body.json") => body = Some(serde_json::from_str(&file_contents)?),
             Some("config.toml") => config = Some(config::test_config(Some(relative_path))),
             Some(file_name) => panic!("Unexpected file name {file_name} in {relative_path}"),
@@ -223,16 +227,12 @@ const USERS: &[NewUser] = &[
 /// Seeds user tokens with both a BLAKE3 hash and an AES-256-GCM ciphertext of
 /// each token value, matching the test config's encryption key.
 fn create_user_tokens(conn: &mut PgConnection, config: &Config) -> QueryResult<()> {
+    type UserTokenSeed = (Uuid, i64, Option<&'static str>, bool, Option<DateTime>);
+
     let token_key = config.token_encryption_key();
-    let tokens: [(Uuid, i64, Option<&str>, bool, Option<DateTime>); 3] = [
+    let tokens: [UserTokenSeed; 3] = [
         (TEST_TOKEN, 5, Some("This is a test token"), true, None),
-        (
-            EXPIRED_TOKEN,
-            2,
-            Some("This is an expired token"),
-            true,
-            Some(DateTime::test_date()),
-        ),
+        (EXPIRED_TOKEN, 2, Some("This is an expired token"), true, Some(DateTime::test_date())),
         (DISABLED_TOKEN, 2, Some("This is a disabled token"), false, None),
     ];
     for (token, user_id, note, enabled, expiration_time) in tokens {
@@ -814,7 +814,9 @@ fn populate_database(conn: &mut PgConnection, config: &Config) -> AdminResult<()
             }
         })
         .collect();
-    new_post_custom_fields.insert_into(post_custom_field::table).execute(conn)?;
+    new_post_custom_fields
+        .insert_into(post_custom_field::table)
+        .execute(conn)?;
 
     Ok(())
 }

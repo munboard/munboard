@@ -110,7 +110,9 @@ fn spawn_ffmpeg_events(path: &Path, args: &[&str]) -> ApiResult<(FfmpegChild, mp
         .input(&path_str)
         .args(args)
         .spawn()?;
-    let iter = child.iter().map_err(|err| ApiError::FfmpegError(err.into_boxed_dyn_error()))?;
+    let iter = child
+        .iter()
+        .map_err(|err| ApiError::FfmpegError(err.into_boxed_dyn_error()))?;
     let (tx, rx) = mpsc::channel();
     // Forward events from the parser threads so the wait can be bounded with
     // `recv_timeout` instead of blocking indefinitely.
@@ -170,17 +172,19 @@ fn probe_video_dimensions(path: &Path) -> ApiResult<Option<(u32, u32)>> {
 fn ffmpeg_frame(path: &Path, post_type: PostType) -> ApiResult<Option<DynamicImage>> {
     // Reject media whose coded dimensions exceed the limit before the decode
     // pass allocates full-resolution frame buffers inside ffmpeg.
-    if let Some((width, height)) = probe_video_dimensions(path)? {
-        if width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION {
-            return Err(ApiError::FfmpegError("Media dimensions exceed the maximum supported size".into()));
-        }
+    if let Some((width, height)) = probe_video_dimensions(path)?
+        && (width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION)
+    {
+        return Err(ApiError::FfmpegError("Media dimensions exceed the maximum supported size".into()));
     }
 
     let is_video_format = matches!(post_type, PostType::Video);
     // Scale frames down to the decode dimension limit before their raw bytes
     // are transferred into this process, so an oversized video cannot force a
     // multi-GB frame allocation.
-    let scale = format!("scale=w='min({MAX_IMAGE_DIMENSION},iw)':h='min({MAX_IMAGE_DIMENSION},ih)':force_original_aspect_ratio=decrease");
+    let scale = format!(
+        "scale=w='min({MAX_IMAGE_DIMENSION},iw)':h='min({MAX_IMAGE_DIMENSION},ih)':force_original_aspect_ratio=decrease"
+    );
     let filter = if is_video_format {
         format!("thumbnail,format=rgb24,{scale}")
     } else {
@@ -190,7 +194,19 @@ fn ffmpeg_frame(path: &Path, post_type: PostType) -> ApiResult<Option<DynamicIma
     // `-threads 1` bounds decode CPU usage; the deadline below bounds wall time.
     let (mut child, rx) = spawn_ffmpeg_events(
         path,
-        &["-threads", "1", "-t", "30", "-vf", filter.as_str(), "-frames:v", "1", "-f", "rawvideo", "-"],
+        &[
+            "-threads",
+            "1",
+            "-t",
+            "30",
+            "-vf",
+            filter.as_str(),
+            "-frames:v",
+            "1",
+            "-f",
+            "rawvideo",
+            "-",
+        ],
     )?;
     let deadline = Instant::now() + FFMPEG_TIMEOUT;
     loop {
@@ -227,7 +243,7 @@ fn ffmpeg_frame(path: &Path, post_type: PostType) -> ApiResult<Option<DynamicIma
 fn pdf_representative_image(file_path: &Path) -> ApiResult<DynamicImage> {
     let path_str = file_path.to_string_lossy();
     // pdftoppm appends ".png" to the given prefix; render next to the source file.
-    let prefix = format!("{}.thumb", path_str);
+    let prefix = format!("{path_str}.thumb");
     let png_path = format!("{prefix}.png");
 
     let max_dimension = MAX_DOCUMENT_RENDER_DIMENSION.to_string();
@@ -237,8 +253,20 @@ fn pdf_representative_image(file_path: &Path) -> ApiResult<DynamicImage> {
     // timeout, so enforce one here and kill the process if it is exceeded.
     let child = Command::new("pdftoppm")
         .args([
-            "-png", "-singlefile", "-f", "1", "-l", "1", "-r", "100",
-            "-W", &max_dimension, "-H", &max_dimension, &path_str, &prefix,
+            "-png",
+            "-singlefile",
+            "-f",
+            "1",
+            "-l",
+            "1",
+            "-r",
+            "100",
+            "-W",
+            &max_dimension,
+            "-H",
+            &max_dimension,
+            &path_str,
+            &prefix,
         ])
         .spawn();
 

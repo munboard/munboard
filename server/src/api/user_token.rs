@@ -14,9 +14,7 @@ use crate::schema::{user, user_token};
 use crate::snapshot;
 use crate::string::{LargeString, SmallString};
 use crate::time::DateTime;
-use diesel::{
-    BoolExpressionMethods, ExpressionMethods, OptionalExtension, QueryDsl, RunQueryDsl, SaveChangesDsl,
-};
+use diesel::{BoolExpressionMethods, ExpressionMethods, OptionalExtension, QueryDsl, RunQueryDsl, SaveChangesDsl};
 use serde::Deserialize;
 use serde_json::json;
 use utoipa::ToSchema;
@@ -29,12 +27,13 @@ const MAX_EXPIRATION_OFFSET_DAYS: i64 = 3650;
 
 /// Rejects expiration times that are more than 10 years in the future.
 fn validate_expiration_time(expiration_time: DateTime) -> ApiResult<DateTime> {
-    let max_expiration = DateTime::from(
-        time::OffsetDateTime::now_utc() + time::Duration::days(MAX_EXPIRATION_OFFSET_DAYS),
-    );
+    let max_expiration =
+        DateTime::from(time::OffsetDateTime::now_utc() + time::Duration::days(MAX_EXPIRATION_OFFSET_DAYS));
     if expiration_time > max_expiration {
         return Err(ApiError::FromStr(
-            "expirationTime cannot be more than 10 years in the future".to_string().into(),
+            "expirationTime cannot be more than 10 years in the future"
+                .to_string()
+                .into(),
         ));
     }
     Ok(expiration_time)
@@ -97,7 +96,11 @@ async fn list(
 
     // Only the owner may see the plaintext token: decrypt it from the stored
     // ciphertext. Decrypt failures are logged and the token omitted.
-    let visibility = if is_self { Visibility::Full } else { Visibility::PublicOnly };
+    let visibility = if is_self {
+        Visibility::Full
+    } else {
+        Visibility::PublicOnly
+    };
     let token_key = ctx.config.token_encryption_key();
     let results = user_tokens
         .into_iter()
@@ -106,10 +109,7 @@ async fn list(
                 Visibility::Full => match token_crypto::decrypt_blob(&token_key, &user_token.token_secret) {
                     Ok(token) => Some(token),
                     Err(err) => {
-                        tracing::warn!(
-                            "Failed to decrypt user token {} owned by {username}: {err}",
-                            user_token.id
-                        );
+                        tracing::warn!("Failed to decrypt user token {} owned by {username}: {err}", user_token.id);
                         None
                     }
                 },
@@ -204,12 +204,13 @@ async fn create(
                 // the BLAKE3 hash and an AES-256-GCM ciphertext of the token,
                 // which is returned to the client once, in the response below.
                 let default_expiration = || DateTime::from(time::OffsetDateTime::now_utc() + time::Duration::days(30));
-                let expiration_time = validate_expiration_time(body.expiration_time.unwrap_or_else(default_expiration))?;
+                let expiration_time =
+                    validate_expiration_time(body.expiration_time.unwrap_or_else(default_expiration))?;
                 let user_token: UserToken = diesel::insert_into(user_token::table)
                     .values((
                         user_token::id.eq(id),
                         user_token::user_id.eq(user_id),
-                        user_token::note.eq(body.note.as_deref().map(str::trim).unwrap_or("")),
+                        user_token::note.eq(body.note.as_deref().map_or("", str::trim)),
                         user_token::enabled.eq(body.enabled.unwrap_or(true)),
                         user_token::expiration_time.eq(expiration_time),
                         user_token::token_hash.eq(token_hash.clone()),
@@ -314,9 +315,8 @@ async fn update(
                 }
                 if let Some(expiration_time) = body.expiration_time {
                     // Reject an explicit null: it would permanently disable expiry.
-                    let expiration_time = expiration_time.ok_or_else(|| {
-                        ApiError::FromStr("expirationTime cannot be null".to_string().into())
-                    })?;
+                    let expiration_time = expiration_time
+                        .ok_or_else(|| ApiError::FromStr("expirationTime cannot be null".to_string().into()))?;
                     user_token.expiration_time = Some(validate_expiration_time(expiration_time)?);
                 }
                 user_token.last_edit_time = DateTime::now();
@@ -346,7 +346,11 @@ async fn update(
 
     // The owner sees the plaintext token; admins editing someone else's token
     // do not. Decrypt failures are logged and the token omitted.
-    let visibility = if is_self { Visibility::Full } else { Visibility::PublicOnly };
+    let visibility = if is_self {
+        Visibility::Full
+    } else {
+        Visibility::PublicOnly
+    };
     let token = match visibility {
         Visibility::Full => match token_crypto::decrypt_blob(&token_key, &updated_user_token.token_secret) {
             Ok(token) => Some(token),
@@ -407,8 +411,7 @@ async fn delete(Ctx(ctx, connection_pool): Ctx, Path((username, id)): Path<(Stri
                 .optional()?
                 .ok_or(ApiError::NotFound(ResourceType::UserToken))?;
 
-            diesel::delete(user_token::table.find(id))
-                .execute(conn)?;
+            diesel::delete(user_token::table.find(id)).execute(conn)?;
 
             snapshot::user_token::deletion_snapshot(conn, ctx.client, &user_token)?;
             Ok::<_, ApiError>(Json(()))
@@ -454,8 +457,8 @@ mod test {
         let app_state = get_state();
         let (router, _) = api::routes(app_state).split_for_parts();
         let app = NormalizePathLayer::trim_trailing_slash().layer(router);
-        let server = TestServer::new(ServiceExt::<Request>::into_make_service(app))
-            .expect("Test server must be constructible");
+        let server =
+            TestServer::new(ServiceExt::<Request>::into_make_service(app)).expect("Test server must be constructible");
         let auth = header::basic_credentials_for("administrator", TEST_PASSWORD);
 
         // The owner sees the internal id and the decrypted plaintext token.
@@ -493,8 +496,8 @@ mod test {
         let token_key = app_state.config.token_encryption_key();
         let (router, _) = api::routes(app_state).split_for_parts();
         let app = NormalizePathLayer::trim_trailing_slash().layer(router);
-        let server = TestServer::new(ServiceExt::<Request>::into_make_service(app))
-            .expect("Test server must be constructible");
+        let server =
+            TestServer::new(ServiceExt::<Request>::into_make_service(app)).expect("Test server must be constructible");
         let auth = header::basic_credentials_for("administrator", TEST_PASSWORD);
 
         // The create response carries both the internal id and the plaintext token.
@@ -516,8 +519,8 @@ mod test {
             .find(id)
             .first(&mut conn)?;
         assert_eq!(token_hash, header::hash_token_hex(token.as_bytes()));
-        let decrypted =
-            token_crypto::decrypt_blob(&token_key, &token_secret).expect("the stored ciphertext must decrypt with the config key");
+        let decrypted = token_crypto::decrypt_blob(&token_key, &token_secret)
+            .expect("the stored ciphertext must decrypt with the config key");
         assert_eq!(decrypted, token.to_string());
 
         // Delete by internal id.
@@ -554,7 +557,8 @@ mod test {
         assert!(edited_user_token.last_edit_time > user_token.last_edit_time);
         assert_eq!(edited_user_token.last_usage_time, user_token.last_usage_time);
 
-        verify_response(&format!("PUT /user-token/{USER}/{}/?{FIELDS}", user_token.id), "user_token/edit_restore").await?;
+        verify_response(&format!("PUT /user-token/{USER}/{}/?{FIELDS}", user_token.id), "user_token/edit_restore")
+            .await?;
 
         let new_user_token = get_user_token(&mut conn)?;
         assert_eq!(new_user_token.id, user_token.id);
@@ -623,8 +627,8 @@ mod test {
         let app_state = get_state();
         let (router, _) = api::routes(app_state).split_for_parts();
         let app = NormalizePathLayer::trim_trailing_slash().layer(router);
-        let server = TestServer::new(ServiceExt::<Request>::into_make_service(app))
-            .expect("Test server must be constructible");
+        let server =
+            TestServer::new(ServiceExt::<Request>::into_make_service(app)).expect("Test server must be constructible");
         let auth = header::basic_credentials_for("administrator", TEST_PASSWORD);
 
         let body = json!({"enabled": true, "note": "wh test"});
@@ -654,7 +658,7 @@ mod test {
             .first(&mut conn)?;
 
         let response = server
-            .delete(&format!("/user-token/administrator/{}", token))
+            .delete(&format!("/user-token/administrator/{token}"))
             .add_header(AUTHORIZATION, &auth)
             .await;
         assert_eq!(response.status_code(), 200);

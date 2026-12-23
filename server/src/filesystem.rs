@@ -236,7 +236,7 @@ fn ensure_not_symlink(path: &Path) -> std::io::Result<()> {
     match std::fs::symlink_metadata(path) {
         Ok(metadata) if metadata.file_type().is_symlink() => Err(std::io::Error::new(
             ErrorKind::PermissionDenied,
-            format!("Refusing to write through symlink at {path:?}"),
+            format!("Refusing to write through symlink at {}", path.display()),
         )),
         _ => Ok(()),
     }

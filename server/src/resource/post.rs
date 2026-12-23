@@ -10,11 +10,11 @@ use crate::model::tag::TagName;
 use crate::post_stats;
 use crate::resource;
 use crate::resource::comment::CommentInfo;
+use crate::resource::custom_field::CustomFieldValue;
 use crate::resource::field::{Batcher, Mask};
 use crate::resource::pool::MicroPool;
 use crate::resource::tag::MicroTag;
 use crate::resource::user::MicroUser;
-use crate::resource::custom_field::CustomFieldValue;
 use crate::schema::{
     comment, comment_score, comment_statistics, pool, pool_category, pool_name, pool_statistics, post, post_favorite,
     post_note, post_relation, post_score, tag, tag_category, tag_name, tag_statistics, user,
@@ -287,9 +287,8 @@ impl PostInfo {
                 flags: fields[Field::Flags].then_some(post.flags),
                 source: fields[Field::Source].then_some(post.source),
                 description: fields[Field::Description].then_some(post.description),
-                launch_date: fields[Field::LaunchDate].then_some(
-                    pool_launch_dates.pop().unwrap_or(None).or(post.launch_date),
-                ),
+                launch_date: fields[Field::LaunchDate]
+                    .then_some(pool_launch_dates.pop().unwrap_or(None).or(post.launch_date)),
                 media_created_date: fields[Field::MediaCreatedDate].then_some(post.media_created_date),
                 creation_time: fields[Field::CreationTime].then_some(post.creation_time),
                 last_edit_time: fields[Field::LastEditTime].then_some(post.last_edit_time),
